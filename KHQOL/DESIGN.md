@@ -1,3 +1,57 @@
+## 1.12.0.8 마법사 갑옷 대체 판정 보완
+
+BuffReminder/Core.lua의 local mageArmorAlternatives는 사용자 지정 7302/6117만 서로 연결한다. 접속 직업이 MAGE이며 두 주문 중 하나를 감시할 때만 같은 기존 AuraReader batch에 두 ID를 포함한다. 등록 DB에 추가하거나 enabled/displayMode를 바꾸지 않는다. 개별 GetBuffState/RecordBuffState는 원래 관측값을 기록하고, 상대가 확정 ACTIVE일 때 MISSING 표시만 제외한다. 활성 갑옷 EXPIRING과 기존 deadline은 유지한다. UNKNOWN을 ACTIVE/MISSING으로 변환하거나 다른 API로 재조회하지 않는다. 클래스 선택 UI는 접속 직업의 판정을 바꾸지 않는다. 직업별 목록은 계정 공용이며 프로필 전환으로 목록을 이관/복원하지 않는다. 새 이벤트/폴링/옵션/파일/로드 연결은 없다.
+
+## 1.12.0.8 수정 계약
+
+| 영역 | 책임과 보존 계약 |
+| --- | --- |
+| GatheringHighlight:Classify/Tick | 일반 상호작용 커서 + 공개 GameObject ID/판정 + 비퀘스트 + 상자 명칭을 함께 확인한다. 새 명칭 판정을 전리품 출처 증명으로 저장하지 않는다. 미확인 캐시만 기존 0.2초 틱에서 재확인하며 확정 분류/반짝임 캐시는 유지한다. |
+| Todo:IsTodoWindowLocked/SetTodoWindowLocked | 기존 clock.db.todo.window.positionLocked와 PositionStore를 사용한다. 실질 변경에 한 번 저장하고 잠금 중 드래그를 중단한다. 새 저장 키·모듈·잠금 범위를 만들지 않는다. |
+| Todo 창의 lockButton | 설정 행 대신 노트 창 상단에 표시한다. 프로필 재적용 시 아이콘/현재 getter를 갱신한다. 설정 페이지 검색 항목은 제거하지만 기존 setting.todo.control013 바인딩/클릭 집계를 재사용한다. |
+| PositionTargets/PositionAnchors | note 대상 ID와 노트 자체 좌표는 유지한다. quest HUD 대상 ID는 questNavigator 소유이며 todo 설정/위치 편집에는 합치지 않는다. QuestNavigator 미설치 시 HUD 편집 진입을 만들지 않고 노트의 공유 길 안내 실행은 유지한다. |
+| CastBar:SetTargetDrawLayers | 원본 alpha 애니메이션은 SetAlpha hook을 우회한다. 원본 draw layer 다섯 개의 공개 boolean만 읽어 저장하고 표시 대체 중만 가린다. 위치/스크립트/원본 애니메이션을 교체하지 않는다. |
+| CastBar 복원/실패 | 원래 false였던 레이어 및 이후 네이티브/타 애드온의 공개 변경을 복원한다. 실패 기록은 성공 전 지우지 않는다. 미지원/읽기 불가/거부/무효 쓰기는 사용자 원본 표시로 복귀하거나 적용 보류한다. 새 상시 갱신은 없다. |
+| PartyButton/ChatAutomation | 클릭에서만 SAY 또는 참여/초대를 요청한다. 공개 우호 플레이어·홈 그룹 상태·전체 이름을 확인한다. 수동 인사는 중복 판정만 우회하되 기록은 남겨 예약된 자동 인사 중복을 막는다. 자동 인사 ON인 파티장은 우호 대상 초대/대상 없으면 인사이며 OFF의 초대 정책은 유지한다. |
+| ChatEnhancement:SubmitPartyJoinRequest | 기본 메뉴와 같은 C_PartyInfo.RequestInviteFromUnit(fullName)을 한 번 호출한다. 기존 2초 초대 속도 제한을 공유하고 거부 후 다른 API/자동 귓속말로 재시도하지 않는다. 응답을 서버 가입 성공으로 해석하지 않는다. |
+
+대상 시전바의 기존 차단 표시 0.65초와 원본 종료 흐름은 유지한다. 취소 불가능한 콜백은 기존 ticket에 프로필 세대/현재 활성 검사를 함께 사용한다. 설치·프로필·전송·메뉴·모듈 ON/OFF·초기화 소유권은 변경하지 않는다. 아래 1.12.0.7 및 이전 기록은 각 버전의 계약/이력이다.
+
+## 1.12.0.7 표시 페이지와 논리 경로
+
+SetPageScrollLayout에는 현재 표시 카테고리(settings.page)를 전달합니다. UnitFrameDetails의 unit/part/category 선택과 CastBar의 castUnit 선택은 기존 논리 route를 유지하고 레이아웃만 현재 페이지에 맞춥니다. 옛 unitFrames/bars를 레이아웃 키로 전달하면 신규 6개 카테고리의 헤더 공간이 빠지므로 사용하지 않습니다.
+
+검색 동의어는 SettingsScreens의 화면 메타데이터에서 제공하며 Navigation:Register가 기존 항목 ID에 결합합니다. 새 모듈·저장 키·진단 번호·검색 결과 항목을 만들지 않습니다. 공유본은 동일 Full 파일에서 UnitFrames와 DevTools 패키지만 제외합니다. 코어 Diagnostics와 두 카탈로그의 독립 배포 계약은 유지합니다.
+
+기존 환경 타이머/모닥불 빌더는 정적 SearchIndex가 없어 첫 방문 전 검색에서 빠졌습니다. SettingsScreens에서 각각 기존 HUD 바 두께/글자 크기의 동일 route·section·title ID를 미리 등록하고, 본문 Attach가 같은 항목을 재사용합니다. 추가 검색 결과 ID나 가짜 설정/모듈을 만들지 않습니다.
+
+Navigation:Open은 ShowPage의 선택적 navigationRefresh 인자로 기본 페이지의 중복 paint를 건너뛰고, 세부 선택 후 동기 갱신 및 serial/프로필 세대/현재 화면/표시 상태를 확인하는 기존 focus pass를 유지합니다. 직접 ShowPage/ShowSettings 호출은 종전 두 표시 pass를 유지합니다. UI:Refresh가 이미 수행하는 배치 계산을 Presenter/RefreshActivePage에서 앞서 반복하지 않습니다. 설정 본문 생성/캐시 수명은 변경하지 않습니다. 침낭 만료 알림은 고정 표시 문자열 한 곳만 변경하며 사용자 입력 문구를 재저장하지 않습니다.
+
+## 1.12.0.6 추가 계약
+
+SleepingBag.Update/Render에 최대 중첩 갱신 상태를 추가한다. 600초 이하의 공개 만료 시각과 관측한 휴식 진입(또는 실제 60초 구간 시각)만 사용한다. refresh 상태는 기존 세션 객체에만 두고 실제 버프 만료 연장이 확인되기 전 갱신 완료를 만들지 않는다. 아래 1.12.0.5 책임 분리와 프로필/설정 계약은 그대로 유지한다.
+
+# 현재 유지보수 구조 — 1.12.0.5
+
+코어의 설치 판정(Installation), 등록/자원/보류(ModuleRegistry), 프로필 정책(Profiles), 외부 전송 검증(ProfileTransfer), UI 커밋과 공통 컨트롤(UI.lua)의 책임을 유지합니다. 두 번째 로더나 이벤트 버스는 없습니다.
+
+| 현재 파일 | 책임 | 기존 공개 진입점 |
+| --- | --- | --- |
+| UI.lua | Theme, 가용성/등록, 갱신·commit, 공통 컨트롤/빌더 | 기존 KHQOL.UI 메서드 |
+| UI/SettingsSkin.lua | 글꼴/캡션/페이지 도입/표면/버튼 외형 | Font, CreateLabel, Surface, SkinButton 등 그대로 |
+| UI/SettingsInputs.lua | 색상 transaction/입력 초안·취소 | OpenColorPicker, BindInput, CreateEditBox 등 그대로 |
+| ProfileValues.lua | snapshot 복사, 라이브 참조 유지 교체, 미래 키 내부 보존 | CopyProfileValue, ReplaceProfileValue, PreserveUnknownProfileValue |
+| Profiles.lua | 범위 필터·기본값/이전·capture/load·전환/복원 | 기존 KHQOL 프로필 API |
+| KHQOL_Threat/UI/SettingsTab.lua | 기존 위협 설정 builder와 등록 | Threat:BuildSettings 유지 |
+
+TOC는 Installation → ProfileValues → Profiles → ProfileTransfer → UI.lua → SettingsSkin → SettingsInputs → 기존 UI helper 순서를 사용합니다. 새 파일은 함수 정의만 분리하며 별도 프레임·이벤트·타이머·저장 테이블을 만들지 않습니다. 이동한 함수 본문과 남은 코드의 동일성을 전후 비교합니다.
+
+이번 결과의 보존 계약·기준선 오류 B001·검증 범위는 REFACTOR-PLAN/PROGRESS/VALIDATION.md를 기준으로 읽습니다. 신규 기능, 설정/기본값 변경, 폴링 간격 변경, 진단 카탈로그 재발급은 없습니다. 아래 기존 설계 문서는 역사 기록으로 보존하며 현행 구조와 차이가 있을 수 있습니다.
+
+---
+
+# 이전 설계 기록
+
 # 1.11.9.3 갱신·기본 버프 계약
 
 Range ItemEvents는 distanceItems/melee items/요청한 장비ID의 완료만 처리한다. 무관한 전역 이벤트는 표시/GUI/재배치로 전파하지 않는다. 관련 완료는0.1초 안에 하나로 합쳐 캐시 무효화·표시와 실제 의존 컨트롤만 갱신한다. 프로필 세대와 ticket identity를 확인한다. 새로운 반복 갱신기는 없다.

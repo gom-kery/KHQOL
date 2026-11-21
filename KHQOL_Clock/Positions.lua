@@ -60,7 +60,7 @@ KHQOL.PositionProviders.todo=function(focus)
   if fc.db then
     local p=fc.db.todo.window
     local note=fc.todoFrame or PU:Preview("note",p,p.width or 430,p.height or 310)
-    add("note","todo","Forever Note",note,pointWriter(p),lock(p,"positionLocked"),function() if fc.todoFrame then applyPoint(fc.todoFrame,p) end end,{bounds=function(x,y,w,h)
+    add("note","todo","Forever Note",note,pointWriter(p),function() p.positionLocked=true;if fc.todoFrame and fc.todoFrame.lockButton then fc.todoFrame.lockButton:Refresh() end end,function() if fc.todoFrame then applyPoint(fc.todoFrame,p) end end,{bounds=function(x,y,w,h)
       local children={}
       if fc.todoFrame then
         if fc.todoFrame.favoriteList then children[#children+1]=fc.todoFrame.favoriteList end

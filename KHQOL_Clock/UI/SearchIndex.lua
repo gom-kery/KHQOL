@@ -10,7 +10,6 @@ N:Register({module="clock",scope="현재 프로필",section="사이드 텍스트
 N:Register({module="clock",scope="현재 프로필",section="사이드 텍스트"},"글자 크기")
 N:Register({module="clock",scope="현재 프로필",section="알람·타이머·스톱워치"},"알람·타이머 창 크기")
 
-N:Register({module="todo",scope="현재 프로필",section="위치"},"위치 잠금")
 N:Register({module="todo",scope="현재 프로필",section="창 크기·모양"},"글자 크기")
 N:Register({module="todo",scope="현재 프로필",section="창 크기·모양"},"배경 불투명도")
 N:Register({module="todo",scope="현재 프로필",section="열기·닫기"},"노트 미니맵 버튼 표시")

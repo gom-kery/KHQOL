@@ -154,7 +154,7 @@ function CastBar:BuildSettings(content,y)
     if settings and settings.activeContent and settings.activeContent.activePanel==self then
       settings:SetModuleHeader(UI.SettingsRegistry.modules.castBar)
       settings.currentRoute={module="castBar",castUnit=kind};settings.pageTitle:SetText(UI.SettingsNavigation:Path(settings.currentRoute))
-      settings:RefreshPositionLocks();settings:SetPageScrollLayout("bars");settings:UpdateContentHeight()
+      settings:RefreshPositionLocks();settings:SetPageScrollLayout(settings.page);settings:UpdateContentHeight()
       if changed then UI.SettingsNavigation:RestoreScroll(settings) end
     end
   end

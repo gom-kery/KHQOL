@@ -11,6 +11,48 @@ local legacyPages={general="common",profiles="profiles",unitFrames="units",party
   bars="experience",alerts="combat",quest="tracker",minimap="minimap",interface="basic",convenience="bags",labs="labs"}
 local previousCharacterScreens={units=true,party_common=true,party_frames=true,party_auras=true,party_roles=true,
   cast=true,resource=true,experience=true,environment=true,range=true,combat=true,threat=true,buff=true,campfire=true}
+-- Search-only vocabulary belongs to a display screen, never to its logical ID
+-- or diagnostic binding. Re-registering a control reuses this same metadata.
+local searchAliases={
+  units="유닛프레임 유닛 프레임 개인 프레임 unitframe unitframes",
+  party_common="파티프레임 공격대프레임 파티 프레임 공격대 프레임 raid partyframe",
+  party_frames="파티프레임 공격대프레임 프레임 배치 raid partyframe",
+  party_auras="파티프레임 공격대프레임 오라 aura partyframe",
+  party_roles="역할 프로필 역할별 프로필 프레임 프로필 힐러 탱커 딜러",
+  experience="경험치바 경험치 바 휴식경험치 평판 xp exp reputation",
+  environment="환경타이머 환경 타이머 호흡 피로도 죽은척 보호막 흡수량 breath absorb",
+  buff="버프 리마인더 버프 유지 음식 포만감 침낭 충분한 휴식 sleepingbag reminder",
+  campfire="모닥불 캠프파이어 야영 campfire",
+  cast="시전 시전바 시전 바 캐스팅바 캐스팅 바 cast castbar",
+  resource="자원스윙 자원 스윙 리소스 스윙바 콤보 변신 마나 swing resource combo",
+  range="사거리 측정 거리 측정 주문 사거리 range distance",
+  combat="전투 상태 전투시작 전투종료 전투 시작 전투 종료 combat",
+  threat="위협 수치 어그로 위협도 threat aggro",
+  tracker="퀘스트 목록 목표 추적기 퀘스트추적 quest tracker",
+  navigation="퀘스트 화살표 퀘스트길안내 퀘스트 네비게이터 quest navigator",
+  minimap="미니 맵 작은지도 minimap",
+  minimapButtons="버튼 정리 미니맵버튼 미니맵 버튼 수납 보관 제외 minimap button",
+  highlight="오브젝트강조 퀘스트 반짝임 채집 강조 조준선 하단 화살표 점멸 reticle highlight",
+  note="포에버노트 노트 메모 할일 체크리스트 저장 위치 길 안내 경로 안내 forever note todo waypoint",
+  bags="가방 아이템 휴지통 아이템 파괴 착용 아이템 레벨 보상 판매가 bag trash itemlevel",
+  merchant="상점 상인 잡템 자동판매 자동수리 수리비 merchant vendor repair",
+  communication="대화창 채팅 편의 버프 감사 알림 감사말 버프감사 chat thanks",
+  chat="말머리 채팅 접두어 말 머리 chat prefix",
+  party="파티 초대 자동 초대 파티 인사 공격대 인사 invite greeting",
+  decline="자동거절 결투 거절 길드 초대 거절 파티 초대 거절 decline duel",
+  professions="전문 기술 전문기술 숙련 부캐 제작 채집 profession skill",
+  weaponGuide="무기전문가 무기 전문가 무기 숙련 무기 배우기 weapon trainer",
+  basic="기본 UI 기본화면 기본창 창 이동 프레임 이동 가방 메뉴바 frame mover",
+  nativeAlerts="도안 습득 알림 도안 아이템 획득 알림 주사위 굴림 획득 배너 loot alert roll",
+  tooltip="툴팁 설정 툴 팁 말풍선 tooltip",
+  cursor="커서 잔상 마우스잔상 cursor trail",
+  clock="시계 정보 시간 날짜 소지금 골드 성능 FPS 지연 길드 접속 clock gold latency",
+  timeTools="시간도구 알람 타이머 스톱워치 alarm timer stopwatch",
+  common="일반 전역 공통설정 설정창 배율 투명도 중앙 알림 general settings",
+  modules="모듈 관리 모듈관리 기능 사용 켜기 끄기 module enabled",
+  profiles="프로필 관리 KHQOL 프로필 전체 프로필 백업 복원 가져오기 내보내기 profile backup import export",
+  labs="실험실 잠금 해제 다시 잠그기 labs laboratory",
+}
 local function originalBuilder(group,id)
   for _,tab in ipairs(UI.SettingsGroups[group] and UI.SettingsGroups[group].tabs or {}) do
     if tab.id==id then return tab.build end
@@ -41,7 +83,7 @@ function R:BuildScreens()
     view.logicalRoute={module=owner or id}
     if sourceGroup=="quest" or source and source.sharedTabs then view.logicalRoute.tab=sourceTab end
     view.description="";view.compactDescriptions=source and source.compactDescriptions or false
-    view.aliases=(source and source.title or "").." "..(sourceGroup or "")
+    view.aliases=(source and source.title or "").." "..(sourceGroup or "").." "..(searchAliases[id] or "")
     if previousCharacterScreens[id] then view.aliases=view.aliases.." 캐릭터·전투" end
     for k,v in pairs(options or {}) do view[k]=v end
     self.screens[id]=view;self.screenOrder[#self.screenOrder+1]=id
@@ -120,6 +162,13 @@ function R:BuildScreens()
         {"autoRepair","자동 수리",true,route="merchant",logicalSection="편의 기능"}}) do group.items[#group.items+1]=item end
     end
     if #group.items>0 then self.moduleGroups[#self.moduleGroups+1]=group end
+  end
+  -- These legacy builders have no static SearchIndex. Seed one existing
+  -- control ID per screen so cold search can open it; Attach later reuses the
+  -- same item/control/diagnostic binding rather than adding a menu duplicate.
+  for _,entry in ipairs({{"environment","모양 및 크기","HUD 바 두께"},{"campfire","알림 모양","글자 크기"}}) do
+    local view=self.screens[entry[1]]
+    if view then UI.SettingsNavigation:Register({module=view.key,screen=view.id,section=entry[2]},entry[3]) end
   end
 end
 function R:ScreenFor(route,title)

@@ -10,7 +10,7 @@ for _,title in ipairs({"파티 자동 인사","공격대 자동 인사","인사�
 end
 N:Register({module="convenienceParty"},"Alt+좌클릭 파티 초대")
 for _,title in ipairs({"파티 버튼 표시","파티 버튼 크기","파티 버튼 투명도","파티 인사 메시지","파티 작별 인사 메시지","파티 버튼 위치 편집","파티 버튼 위치 초기화"}) do
-  N:Register({module="convenienceParty",section="파티 버튼"},title)
+  N:Register({module="convenienceParty",section="파티 버튼"},title,nil,title=="파티 버튼 표시" and "파티 참여 요청 참여요청 초대 부탁 초대요청 수동 인사 반복 인사" or nil)
 end
 for _,title in ipairs({"버프 알림","버프 감사 메시지","버프 알림 위치 편집","버프 아이콘 크기","새 알림 표시 방향","알림 유지 시간"}) do
   N:Register({module="generalConvenience",section="버프 알림"},title,"버프 감사 알림 인사 귓속말")

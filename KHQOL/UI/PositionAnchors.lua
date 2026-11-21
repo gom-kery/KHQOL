@@ -76,7 +76,7 @@ function A:Targets(e)
   if owner=='partyFrames' then focus='partyFrames.anchor.'..(e.title=='파티 위치 잠금' and 'party' or K.modules.partyFrames:AnchorRaidLayout()) end
   if owner=='unitFrames' and e.route.unit=='target' and e.route.part=='auras' then focus='unitFrames.target.auras.'..(N:Preferences().auraCategory or 'friendlyPlayer') end
   K.ModuleRegistry:PositionTargets(focus,function(...) K.PositionUtils:Add(list,...) end,owner)
-  if owner=='todo' or owner=='questNavigator' then K:AddNavigationPositionTarget(list,owner) end
+  if owner=='questNavigator' then K:AddNavigationPositionTarget(list,owner) end
   local result={}
   for _,t in ipairs(list) do if t.write and not t.linked and not t.readOnly and self:Matches(e,t) then result[#result+1]=t end end
   return result

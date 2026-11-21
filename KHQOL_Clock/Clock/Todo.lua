@@ -64,6 +64,7 @@ end
 function FC:ApplyTodoAppearance()
   local f = self.todoFrame
   if not f then return end
+  if f.lockButton then f.lockButton:Refresh() end
   local alpha = self.db.todo.backgroundAlpha
   if alpha == nil then alpha = self.db.todo.transparent and 0.18 or 0.95; self.db.todo.backgroundAlpha = alpha end
   local edges = alpha > 0.05 and math.min(0.95, alpha + 0.1) or 0
@@ -82,6 +83,24 @@ function FC:ApplyTodoAppearance()
     f.updatingOpacity = true; f.opacitySlider:SetValue(percent); f.updatingOpacity = nil
   end
   if f.opacityValue then f.opacityValue:SetText(percent .. "%") end
+end
+
+function FC:IsTodoWindowLocked() return not not self.db.todo.window.positionLocked end
+function FC:SetTodoWindowLocked(value,observe)
+  value=value==true
+  local old=self:IsTodoWindowLocked()
+  if old==value then return false end
+  local f=self.todoFrame
+  if f and f.todoDragging then
+    f:StopMovingOrSizing();f.todoDragging=nil
+    KHQOL.PositionStore:Point(f,self.db.todo.window,true)
+  end
+  self.db.todo.window.positionLocked=value
+  if f and f.lockButton then f.lockButton:Refresh() end
+  KHQOL.PositionStore:Committed()
+  -- Same saved setting and diagnostic identity as the former settings row.
+  if observe then KHQOL.UsageDiagnostics:Emit("setting.todo.control013","change","click",nil,true) end
+  return true
 end
 
 function FC:UpdateTodoPlaceholder()
@@ -358,10 +377,29 @@ function FC:CreateTodo()
   -- afterward remain above it and keep their normal click/input behavior.
   f:SetScript("OnMouseDown", nil); f:SetScript("OnMouseUp", nil)
   local drag = CreateFrame("Button", nil, f); drag:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6); drag:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6); drag:SetHeight(28); drag:SetFrameLevel(f:GetFrameLevel() + 1); drag:RegisterForClicks("LeftButtonUp")
-  drag:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" and not FC.db.todo.window.positionLocked then f:StartMoving() end end); drag:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then f:StopMovingOrSizing(); FC:SaveTodoWindow() end end)
+  f.dragHandle=drag
+  drag:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" and not FC:IsTodoWindowLocked() then f.todoDragging=true;f:StartMoving() end end); drag:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then f:StopMovingOrSizing();f.todoDragging=nil; FC:SaveTodoWindow() end end)
   local heading = f:CreateFontString(nil, "OVERLAY", "GameFontNormal"); heading:SetPoint("LEFT", drag, "LEFT", 5, 0); heading:SetFont(FC.FONT_PATH, 15, "OUTLINE"); heading:SetText("Forever Note")
   f.close = Button(f, "×", 28, function() FC:SaveTodoPage(); FC:SaveTodoWindow(); f:Hide() end); f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -8); f.close:SetFrameLevel(f:GetFrameLevel() + 4); f.close:GetFontString():SetFont(FC.FONT_PATH, 20, "OUTLINE")
   f.favorite = Button(f, "★", 30, function() f.favoriteList:SetShown(not f.favoriteList:IsShown()); FC:RefreshTodoFavorites() end); f.favorite:SetPoint("RIGHT", f.close, "LEFT", -6, 0); f.favorite:SetFrameLevel(f:GetFrameLevel() + 3); f.favorite:GetFontString():SetFont(FC.FONT_PATH, 20, "OUTLINE")
+  local lock=CreateFrame("Button",nil,f);f.lockButton=lock
+  lock:SetSize(24,24);lock:SetPoint("RIGHT",f.favorite,"LEFT",-6,0);lock:SetFrameLevel(f:GetFrameLevel()+4)
+  lock:RegisterForClicks("LeftButtonUp")
+  if type(lock.SetPropagateMouseClicks)=="function" then KHQOL.PublicCall(lock.SetPropagateMouseClicks,lock,false) end
+  lock.icon=lock:CreateTexture(nil,"ARTWORK");lock.icon:SetPoint("CENTER");lock.icon:SetSize(20,20)
+  lock.icon:SetTexCoord(.1875,.78125,.21875,.78125)
+  lock.settingsRoute={module="todo",screen="note",section="위치"}
+  lock.usageGet=function() return FC:IsTodoWindowLocked() end
+  function lock:Refresh()
+    local locked=FC:IsTodoWindowLocked()
+    self.icon:SetTexture("Interface\\Buttons\\LockButton-"..(locked and "Locked" or "Unlocked").."-Up")
+    self.tooltipTitle=locked and "노트 위치 잠금 해제" or "노트 위치 잠금"
+    self.tooltipDescription=locked and "제목줄을 끌어 노트 창을 옮길 수 있게 합니다." or "노트 창 위치를 잠급니다."
+    KHQOL.UsageDiagnostics:Bind(self,"위치 잠금",self.usageGet)
+  end
+  lock:SetScript("OnClick",function() FC:SetTodoWindowLocked(not FC:IsTodoWindowLocked(),true) end)
+  KHQOL.UI:AttachTooltip(lock,"노트 위치 잠금","제목줄의 자물쇠로 노트 창의 이동을 잠그거나 해제합니다.")
+  lock:Refresh();f:HookScript("OnShow",function() lock:Refresh() end)
   f.mode = Button(f, "", 60, function() FC:ToggleTodoMode() end); f.mode:SetPoint("TOPLEFT", f, "TOPLEFT", 142, -6); f.mode:SetFrameLevel(f:GetFrameLevel() + 3)
   f.headerLine = f:CreateTexture(nil, "ARTWORK"); f.headerLine:SetHeight(1); f.headerLine:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -36); f.headerLine:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -36); f.headerLine:SetColorTexture(0.8, 0.65, 0.25, 0.5)
   f.delete = Button(f, L.DELETE, 60, function() if #FC.db.todo.pages > 1 then table.remove(FC.db.todo.pages, FC.db.todo.currentPage); FC.db.todo.currentPage = math.min(FC.db.todo.currentPage, #FC.db.todo.pages); FC:RefreshTodo() end end); f.delete:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -42)
@@ -461,7 +499,7 @@ function FC:CreateTodo()
   local grip = CreateFrame("Button", nil, f); grip:SetSize(18, 18); grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2); local gripTexture = grip:CreateTexture(nil, "OVERLAY"); gripTexture:SetAllPoints(); gripTexture:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
   grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end); grip:SetScript("OnMouseUp", function() f:StopMovingOrSizing(); FC:SaveTodoWindow(); FC:UpdateTodoEditorSize() end)
   self:UpdateTodoMinimumSize()
-  f:SetScript("OnSizeChanged", function() FC:UpdateTodoEditorSize() end); f:SetScript("OnHide", function() FC:SaveTodoPage(); FC:SaveTodoWindow() end)
+  f:SetScript("OnSizeChanged", function() FC:UpdateTodoEditorSize() end); f:SetScript("OnHide", function() if f.todoDragging then f:StopMovingOrSizing();f.todoDragging=nil end;FC:SaveTodoPage(); FC:SaveTodoWindow() end)
   -- Initial hide precedes loading the saved title/editor; do not save empty controls.
   f.loading=true; f:Hide(); f.loading=nil
   self:UpdateTodoEscapeBinding()

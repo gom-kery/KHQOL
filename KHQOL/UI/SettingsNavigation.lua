@@ -161,7 +161,7 @@ function N:Open(route,itemID,restoreOnly)
   route=route or {module="general"}
   if K.PositionEditor and K.PositionEditor.active then return false end
   local s=K.settings;if not s then return false end
-  self:CancelSearch(s);s:Show();s:ShowPage(R.screens and R:NavigationRoute(route,itemID and self.items[itemID] and self.items[itemID].logicalTitle) or route.module or route.page or "general")
+  self:CancelSearch(s);s:Show();s:ShowPage(R.screens and R:NavigationRoute(route,itemID and self.items[itemID] and self.items[itemID].logicalTitle) or route.module or route.page or "general",true)
   local content=s.activeContent
   if route.tab and content and content.SelectSettingsTab and not R.screens then content.SelectSettingsTab(route.tab) end
   if R.screens then

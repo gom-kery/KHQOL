@@ -205,7 +205,9 @@ function A:SendGroupMessage(message,channel,greetingOrigin)
     self.greetingsSent=self.greetingsSent or {}
     previous=self.greetingsSent[channel]
     local members,now=self:ReadRoster(channel),call(GetTime)
-    if previous and previous.body==body then
+    -- Explicit button greetings may repeat. Still record them so a pending
+    -- automatic greeting does not immediately send the same message again.
+    if greetingOrigin~="manual" and previous and previous.body==body then
       if members and previous.members then
         local newcomer=false
         for guid in pairs(members) do if not previous.members[guid] then newcomer=true;break end end
@@ -230,7 +232,7 @@ function A:OpenGroupDraft(message,channel)
     local status,box=K.ReadPublicAPI(util[getBox])
     if status~="ok" or (box and call(box.GetText,box)~="") then return false end
   end
-  local commands={PARTY=SLASH_PARTY1 or "/p",RAID=SLASH_RAID1 or "/raid",INSTANCE_CHAT=SLASH_INSTANCE_CHAT1 or "/instance"}
+  local commands={SAY=SLASH_SAY1 or "/s",PARTY=SLASH_PARTY1 or "/p",RAID=SLASH_RAID1 or "/raid",INSTANCE_CHAT=SLASH_INSTANCE_CHAT1 or "/instance"}
   return commands[channel] and K.ReadPublicAPI(util.OpenChat,commands[channel].." "..message)=="ok"
 end
 

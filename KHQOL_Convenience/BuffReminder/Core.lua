@@ -7,6 +7,10 @@ local function isSecret(value)
     return type(issecretvalue) == "function" and issecretvalue(value)
 end
 
+-- These two registered choices satisfy the same Mage armor requirement.
+-- Keep their original IDs, settings and observed aura states independent.
+local mageArmorAlternatives = { [7302] = 6117, [6117] = 7302 }
+
 FBR.VERSION = 1
 FBR.DEFAULT_THRESHOLD = 10
 FBR.DEFAULT_ICON_SIZE = 80
@@ -448,6 +452,14 @@ function FBR:RefreshAlerts()
         for _,buff in ipairs(self:GetCurrentClassBuffs()) do
             if buff.enabled and not self:IsCommonDuplicate(buff.spellID) then local name=self:GetSpellDetails(buff.spellID);registered[buff.spellID]={name=name} end
         end
+        local mageArmors = self:GetCurrentClass()=="MAGE" and (registered[7302] or registered[6117])
+        if mageArmors then
+            -- Read the equivalent in the existing batch even if its reminder
+            -- is disabled/unregistered. Never insert or enable a saved row.
+            for id in pairs(mageArmorAlternatives) do
+                if not registered[id] then registered[id]={name=self:GetSpellDetails(id)} end
+            end
+        end
         if self:CommonConfig().rested then registered[429959]={name=self:GetSpellDetails(429959) or "충분한 휴식"} end
         if self.Sleep and self.Sleep:Enabled() then registered[1331671]={};registered[429959]=registered[429959] or {} end
         self.Food:RegisterAuras(registered)
@@ -455,7 +467,10 @@ function FBR:RefreshAlerts()
         for index, buff in ipairs(self:GetCurrentClassBuffs()) do
             if buff.enabled and not self:IsCommonDuplicate(buff.spellID) then
                 local state, remaining, name, icon = self:GetBuffState(buff)
-                if self:IsDisplayModeActive(buff) and (state == "MISSING" or state == "EXPIRING") then
+                local alternative = mageArmors and mageArmorAlternatives[buff.spellID]
+                local equivalent = alternative and self.auraBatch[alternative]
+                local satisfied = state=="MISSING" and equivalent and equivalent.state=="ACTIVE"
+                if not satisfied and self:IsDisplayModeActive(buff) and (state == "MISSING" or state == "EXPIRING") then
                     alerts[#alerts + 1] = { key = buff.spellID, index = index, state = state, remaining = remaining, name = name, icon = icon,
                         cast=self:ResolveBuffCast(buff.spellID),castUnit="player" }
                 end

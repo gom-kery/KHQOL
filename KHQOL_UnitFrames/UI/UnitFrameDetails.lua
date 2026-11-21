@@ -70,7 +70,7 @@ function KHQOL.modules.unitFrames:BuildSettings(parent,y)
     if KHQOL.settings then KHQOL.settings.pageTitle:SetText(N:Path(N:UnitRoute(selected,selectedPart,auraCategory))) end
     if quiet then return end
     UI:Refresh(parent);UI:Refresh(header);UI:QueueDisplayRefresh(parent)
-    if KHQOL.settings and KHQOL.settings.moduleSubHeader==header then KHQOL.settings:RefreshPositionLocks();KHQOL.settings:SetPageScrollLayout("unitFrames");N:RestoreScroll(KHQOL.settings) end
+    if KHQOL.settings and KHQOL.settings.moduleSubHeader==header then KHQOL.settings:RefreshPositionLocks();KHQOL.settings:SetPageScrollLayout(KHQOL.settings.page);N:RestoreScroll(KHQOL.settings) end
   end
   parent.SelectUnitTab=selectUnit
   function parent:SelectUnitPart(unit,part,category)
@@ -81,13 +81,13 @@ function KHQOL.modules.unitFrames:BuildSettings(parent,y)
     prefs.part=selectedPart;self.selectedPart=selectedPart;self.selectedAuraCategory=auraCategory
     UI:CancelInputs(parent);UI:CloseDropdown();UI:CloseColorPicker();M:StopBottomPreview();UI:Refresh(parent);UI:Refresh(header)
     UI:QueueDisplayRefresh(parent)
-    if KHQOL.settings then KHQOL.settings.currentRoute=N:UnitRoute(selected,selectedPart,auraCategory);KHQOL.settings.pageTitle:SetText(N:Path(N:UnitRoute(selected,selectedPart,auraCategory)));KHQOL.settings:SetPageScrollLayout("unitFrames");KHQOL.settings:RefreshPositionLocks();KHQOL.settings:SetPageScrollLayout("unitFrames");N:RestoreScroll(KHQOL.settings) end
+    if KHQOL.settings then KHQOL.settings.currentRoute=N:UnitRoute(selected,selectedPart,auraCategory);KHQOL.settings.pageTitle:SetText(N:Path(N:UnitRoute(selected,selectedPart,auraCategory)));KHQOL.settings:SetPageScrollLayout(KHQOL.settings.page);KHQOL.settings:RefreshPositionLocks();KHQOL.settings:SetPageScrollLayout(KHQOL.settings.page);N:RestoreScroll(KHQOL.settings) end
   end
   parent.SelectAuraCategory=function(category)
     if category~="friendlyPlayer" and category~="attackableNPC" then return end
     N:RememberScroll(KHQOL.settings)
     UI:CancelInputs(parent);UI:CloseDropdown();UI:CloseColorPicker();auraCategory=category;prefs.auraCategory=category;parent.selectedAuraCategory=category;UI:Refresh(parent);UI:QueueDisplayRefresh(parent)
-    if KHQOL.settings then KHQOL.settings.currentRoute=N:UnitRoute(selected,selectedPart,auraCategory);KHQOL.settings.pageTitle:SetText(N:Path(N:UnitRoute(selected,selectedPart,auraCategory)));KHQOL.settings:RefreshPositionLocks();KHQOL.settings:SetPageScrollLayout("unitFrames");N:RestoreScroll(KHQOL.settings) end
+    if KHQOL.settings then KHQOL.settings.currentRoute=N:UnitRoute(selected,selectedPart,auraCategory);KHQOL.settings.pageTitle:SetText(N:Path(N:UnitRoute(selected,selectedPart,auraCategory)));KHQOL.settings:RefreshPositionLocks();KHQOL.settings:SetPageScrollLayout(KHQOL.settings.page);N:RestoreScroll(KHQOL.settings) end
   end
   local x=0
   local measure=header:CreateFontString(nil,"OVERLAY");measure:SetFont(UI:Font(),T.LabelFontSize,"")

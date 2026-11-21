@@ -82,6 +82,15 @@ function G:Containers()
   if type(d.gatheringContainers)~="table" then d.gatheringContainers={} end
   return d.gatheringContainers
 end
+local function containerLabel(name)
+  if not text(name) or #name>256 then return false end
+  if name:find("상자",1,true) or name:find("궤짝",1,true) then return true end
+  name=name:lower()
+  for _,word in ipairs({"chest","coffer","strongbox","crate","coffre","truhe"}) do
+    if name:find("%f[%a]"..word.."%f[%A]") then return true end
+  end
+  return false
+end
 function G:Classify(guid,cursor,blocked)
   if cursor==nil then cursor,blocked=self:ReadCursor() end
   local quest=call(C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest,self.unit)
@@ -93,6 +102,13 @@ function G:Classify(guid,cursor,blocked)
   if cursor=="loot" then return "chest",blocked,"게임 전리품 커서" end
   local learned=id and self:Containers()[id]
   if cursor=="generic" and type(learned)=="table" and learned.proof=="matched-gameobject-loot" then return "chest",blocked,"검증된 전리품 출처 ID" end
+  -- First-seen containers often use the ordinary gear/Interact cursor. Require
+  -- a public game object + nonquest state + container label together; a name
+  -- alone never classifies NPCs, services or unknown/quest targets. This is a
+  -- display classification, not a new learned/proven loot-source record.
+  if cursor=="generic" and id and call(UnitIsGameObject,self.unit)==true and containerLabel(call(UnitName,self.unit)) then
+    return "chest",blocked,"상호작용 오브젝트 · 상자 명칭 확인"
+  end
   return nil,blocked,"분류 근거 부족"
 end
 function G:LearnContainer()
@@ -197,8 +213,9 @@ function G:Tick()
   end
   local cursor,cursorBlocked=self:ReadCursor()
   local kind,blocked,reason
-  -- Cache classification only until an object/cursor/quest event invalidates it.
-  if self.cache and self.cache.guid==guid and self.cache.cursor==cursor and self.cache.blocked==cursorBlocked then kind,blocked,reason=self.cache.kind,self.cache.blocked,self.cache.reason
+  -- A label/cursor can become readable after the first tick. Only positive
+  -- classifications are cached; the existing .2s driver retries unknowns.
+  if self.cache and self.cache.kind and self.cache.guid==guid and self.cache.cursor==cursor and self.cache.blocked==cursorBlocked then kind,blocked,reason=self.cache.kind,self.cache.blocked,self.cache.reason
   else
     kind,blocked,reason=self:Classify(guid,cursor,cursorBlocked);self.cache={guid=guid,kind=kind,blocked=blocked,reason=reason,cursor=cursor}
   end

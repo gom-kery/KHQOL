@@ -2,9 +2,6 @@ local KHQOL=_G.KHQOL
 local UI=KHQOL.UI
 local function noteSettings(content,y)
   local b=UI:CreateBuilder(content,y)
-  b:Section("위치")
-  b:PositionLock("위치 잠금",function() return KHQOL.modules.clock.db.todo.window.positionLocked end,function(v) KHQOL.modules.clock.db.todo.window.positionLocked=v end)
-
   b:Section("창 크기·모양")
   b:Description("노트 창 외형·배치: 현재 프로필",true)
   b:Slider("글자 크기",15,30,1,function() return KHQOL.modules.clock.db.todo.fontSize end,function(v) KHQOL.modules.clock:SetTodoFontSize(v) end,function(v) return v.." px" end)

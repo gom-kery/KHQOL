@@ -459,10 +459,8 @@ function KHQOL:CreateSettings()
     local content=self.activeContent; if not content then return end
     if content.RefreshTab then content:RefreshTab() end
     local panel=content.activePanel or content
-    if panel.uiBuilders then panel.uiBuilders[1]:Reflow() end
-    UI:ReflowRegisteredPanels(content)
-    if panel.Reflow then panel:Reflow() end
-    if content~=panel and content.Reflow then content:Reflow() end
+    -- UI:Refresh already executes visible layout sentinels, then reflows this
+    -- active root. Preserve that pass instead of doing the same work up front.
     UI:Refresh(content)
     if self.currentModuleMeta then local route=self.currentRoute;self:SetModuleHeader(self.currentModuleMeta);self.currentRoute=route end
     if panel.ActivateHeader then panel:ActivateHeader() end
@@ -479,7 +477,7 @@ function KHQOL:CreateSettings()
     function() return KHQOL.LabLock:IsUnlocked() end)
   relock:ClearAllPoints();relock:SetPoint("BOTTOMLEFT",T.SidebarWidth+T.ContentPadding,18);relock:Hide();f.labLockButton=relock
   local groups=UI.SettingsGroups
-  function f:ShowPage(key)
+  function f:ShowPage(key,navigationRefresh)
     if self.buildingPage then return end
     local requestedRoute=type(key)=="table" and key or {module=key}
     local pageKey,requestedTab=registry:Resolve(key);key=pageKey
@@ -528,12 +526,16 @@ function KHQOL:CreateSettings()
     if content.activePanel and content.activePanel.SelectLab then content.activePanel:SelectLab(requestedRoute) end
     -- Resolve geometry before showing the body, then refresh text while visible.
     -- A single next-frame pass covers the initial ScrollFrame/font layout too.
-    self:UpdateContentHeight();content:Show();self:RefreshActivePage()
+    self:UpdateContentHeight();content:Show()
+    -- Navigation resolves unit/part/section after showing the cached page and
+    -- owns its visible refresh plus guarded next-frame focus pass. Do not paint
+    -- the previous selection and queue a duplicate full-page refresh first.
+    if not navigationRefresh then self:RefreshActivePage() end
     self.routeChanging=nil;N:RestoreScroll(self)
     self.pageDisplayGeneration=(self.pageDisplayGeneration or 0)+1
     local displayGeneration=self.pageDisplayGeneration
     local profileGeneration=KHQOL.profileGeneration
-    if C_Timer and C_Timer.After then C_Timer.After(0,function()
+    if not navigationRefresh and C_Timer and C_Timer.After then C_Timer.After(0,function()
       if self:IsShown() and self.activeContent==content and content:IsShown()
         and self.pageDisplayGeneration==displayGeneration and KHQOL.profileGeneration==profileGeneration then
         self:RefreshActivePage()

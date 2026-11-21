@@ -8,6 +8,7 @@ end
 function S:StopProgress()
   self.state=nil;self.phase=nil;self.previous=nil;self.lastStack=nil;self.moving=nil
   self.lastObservedCount=nil
+  self.refreshing=nil;self.refreshExpiration=nil;self.refreshDone=nil
   if self.completeTimer then self.completeTimer:Cancel();self.completeTimer=nil end
   if self.complete then self.complete:Hide() end
   if self.frame then self.frame:Hide() end
@@ -65,7 +66,7 @@ function S:UpdateExpiry(batch,schedule)
   if remaining>120 then schedule(remaining-120)
   elseif not self.expiry.warned then
     self.expiry.warned=true
-    self:ShowMessage("expiryMessage","침낭 버프가 2분 이내에 만료됩니다.",{1,.65,.15})
+    self:ShowMessage("expiryMessage","침낭 버프 2분 후 만료",{1,.65,.15})
   end
 end
 function S:Movement(moving)
@@ -80,16 +81,29 @@ function S:Update(batch,schedule)
   if count then self.lastObservedCount=count end
   if not rest or rest.state~="ACTIVE" then
     self.state=nil;self.phase=nil;self.lastStack=nil
+    self.refreshing=nil;self.refreshExpiration=nil;self.refreshDone=nil
     if rest and rest.state=="MISSING" then self.previous=false else self.previous=nil end
     if self.frame then self.frame:Hide() end
     return
   end
   local now=call(GetTime)
   if not number(now) then self.state=nil;self.phase=nil;return end
+  local expiration=fed and fed.state=="ACTIVE" and number(fed.expirationTime) and fed.expirationTime or nil
+  local minute=rest.duration==60 and number(rest.expirationTime) and rest.expirationTime>now
+  -- At maximum stacks, a new Resting observation can still renew the buff.
+  -- Use only a readable <=10 minute deadline; completion needs a real extension.
+  if self.refreshing and expiration and self.refreshExpiration and expiration>self.refreshExpiration+1 then
+    self.refreshDone=true;self.phase=nil
+  end
+  local eligible=count==3 and expiration and expiration>now and expiration-now<=600 and not self.refreshDone
+  local refreshing=eligible and (self.refreshing or self.previous==false or minute) or false
+  self.refreshing=refreshing
+  if refreshing then self.refreshExpiration=self.refreshExpiration or expiration
+  else self.refreshExpiration=nil end
   local changed=count and self.lastStack and count~=self.lastStack
   if self.moving then self.phase=nil
-  elseif count and count<3 then
-    if rest.duration==60 and number(rest.expirationTime) and rest.expirationTime>now then
+  elseif count and (count<3 or refreshing) then
+    if minute then
       self.phase={start=rest.expirationTime-60,finish=rest.expirationTime,estimated=false}
     elseif self.previous==false or changed then
       -- Indefinite Resting auras expose no minute deadline. Anchor an estimate
@@ -98,12 +112,12 @@ function S:Update(batch,schedule)
     end
   else self.phase=nil end
   self.previous=true;self.lastStack=count
-  self.state={count=count,moving=self.moving,phase=self.phase,now=now}
-  if count and count<3 and self.phase and now<self.phase.finish and not self.moving then schedule(1) end
+  self.state={count=count,moving=self.moving,phase=self.phase,now=now,refreshing=refreshing}
+  if count and (count<3 or refreshing) and self.phase and now<self.phase.finish and not self.moving then schedule(1) end
 end
 function S:Render(bottom,size)
   local state=self.state
-  if not state or state.count==3 or not self:Enabled() then if self.frame then self.frame:Hide() end;return end
+  if not state or state.count==3 and not state.refreshing or not self:Enabled() then if self.frame then self.frame:Hide() end;return end
   if not self.frame then
     local frame=CreateFrame("Frame",nil,F.alertContainer);frame:EnableMouse(false)
     frame:SetSize(210,36);frame.segments={}
@@ -122,17 +136,18 @@ function S:Render(bottom,size)
   local frame=self.frame;local count=state.count
   local phase=state.phase;local fraction=phase and math.max(0,math.min(1,(state.now-phase.start)/60)) or 0
   for i,bar in ipairs(frame.segments) do
-    bar:SetValue(count and (i<=count and 1 or i==count+1 and fraction or 0) or 0)
+    bar:SetShown(not state.refreshing or i==1);bar:SetWidth(state.refreshing and 210 or 68)
+    bar:SetValue(state.refreshing and fraction or count and (i<=count and 1 or i==count+1 and fraction or 0) or 0)
   end
   local label=(count and tostring(count) or "?").."/3중첩"
   if state.moving then label=label.." · 휴식 중단"
-  elseif count==3 then label=label.." · 완료"
+  elseif count==3 and not state.refreshing then label=label.." · 완료"
   elseif not count then label=label.." · 중첩 확인 불가"
-  elseif not phase then label=label.." · 다음 중첩 확인 중"
-  elseif state.now>=phase.finish then label=label.." · 서버 중첩 갱신 대기"
+  elseif not phase then label=label..(state.refreshing and " · 버프 갱신 시간 확인 중" or " · 다음 중첩 확인 중")
+  elseif state.now>=phase.finish then label=label..(state.refreshing and " · 서버 버프 갱신 대기" or " · 서버 중첩 갱신 대기")
   else
     local remaining=math.ceil(phase.finish-state.now)
-    label=label.." · 다음 중첩까지 "..(phase.estimated and "약 " or "")..string.format("%02d:%02d",math.floor(remaining/60),remaining%60)
+    label=label..(state.refreshing and " · 버프 갱신까지 " or " · 다음 중첩까지 ")..(phase.estimated and "약 " or "")..string.format("%02d:%02d",math.floor(remaining/60),remaining%60)
   end
   frame.label:SetText(label);frame:ClearAllPoints()
   frame:SetPoint("TOP",F.alertContainer,"CENTER",0,bottom-size-20);frame:Show()

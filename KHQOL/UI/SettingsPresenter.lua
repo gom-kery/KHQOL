@@ -111,10 +111,10 @@ function Group:BuildSettings(content,y,host,tabY)
     if host.ReflowTabs and next(familyTabs) then host:ReflowTabs() end
     content.activePanel=panel;panel:Show()
     if panel:GetWidth()~=content:GetWidth() then panel:SetWidth(content:GetWidth()) end
-    if panel.uiBuilders then panel.uiBuilders[1]:Reflow() end
-    UI:ReflowRegisteredPanels(panel)
     if panel.RefreshTab then panel:RefreshTab() end
-    updateHeight(panel);UI:Refresh(panel)
+    -- Refresh runs the registered layout sentinels and ReflowSettingsRoot once.
+    -- A separate pre-pass repeats the same selected-panel layout on every click.
+    UI:Refresh(panel);updateHeight(panel)
     if KHQOL.settings then
       if KHQOL.settings.SetSettingsFamilyHeader then KHQOL.settings:SetSettingsFamilyHeader(family and familyHost or nil) end
       KHQOL.settings:SetModuleSubHeader(panel.fixedHeader)

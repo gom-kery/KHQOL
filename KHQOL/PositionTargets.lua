@@ -89,8 +89,10 @@ end
 
 function K:AddNavigationPositionTarget(list,owner)
   -- Navigation is a shared core service used by both Quest and ForeverNote.
+  -- Editing belongs to Quest; Note still uses the same saved HUD/runtime.
+  if owner and owner~="questNavigator" then return end
   local nav=self.NavigationUI
-  local key=owner or self:CanRunModule("questNavigator") and "questNavigator" or self:CanRunModule("todo") and "todo"
+  local key=self.ModuleRegistry.entries.questNavigator and "questNavigator"
   if key and nav.root and nav.db then
     local db=nav.db
     local t=PU:Add(list,"quest",key,"퀘스트·노트 공용 안내 HUD",nav.root,PU:PointWriter(db,"positionX","positionY"),PU:Lock(db),function() nav:ApplyLayout() end,
@@ -106,7 +108,7 @@ function K:DescribePositionTargets(owner,focus)
   local list={}
   local ok,reason=pcall(function()
     self.ModuleRegistry:PositionTargets(focus,function(...) PU:Add(list,...) end,owner)
-    if (owner=="questNavigator" or owner=="todo") and self:CanRunModule(owner) then self:AddNavigationPositionTarget(list,owner) end
+    if owner=="questNavigator" and self:CanRunModule(owner) then self:AddNavigationPositionTarget(list,owner) end
   end)
   PU.describing=previous
   if not ok then return {},reason end

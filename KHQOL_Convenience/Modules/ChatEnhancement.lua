@@ -109,6 +109,20 @@ function Chat:SubmitPartyInvite(name)
   return status
 end
 
+function Chat:SubmitPartyJoinRequest(name)
+  name=plainName(name);if not name then return "unreadable" end
+  local request=C_PartyInfo and C_PartyInfo.RequestInviteFromUnit
+  if type(request)~="function" then return "missing" end
+  local now=public(GetTime)
+  if type(now)~="number" then return "unreadable" end
+  if self.lastInvite and now-self.lastInvite<2 then return "recent" end
+  self.lastInvite=now
+  -- The native REQUEST_INVITE menu submits a full name, not a unit token.
+  -- This is an API request only; the server/recipient still decides admission.
+  local status,result=KHQOL.ReadPublicAPI(request,name)
+  return status=="ok" and result==false and "error" or status
+end
+
 function Chat:TryInvite(name)
   name=plainName(name);local target=canonical(name)
   local function stop(reason) Chat.lastInviteResult=reason;return false end

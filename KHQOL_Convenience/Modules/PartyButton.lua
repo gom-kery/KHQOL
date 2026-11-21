@@ -67,23 +67,46 @@ function P:ReadMode()
     leader==true and count<capacity
 end
 
-function P:InviteTarget()
+function P:SayInviteRequest()
+  local message="초대 부탁 드립니다!"
+  local status=chat:SendGroupMessage(message,"SAY")
+  if status=="ok" then
+    K.UsageDiagnostics:Emit("feature.party.chat_request","request","click")
+    K.UsageDiagnostics:Emit("feature.party.execute","request","click")
+  elseif status=="restricted" and chat:OpenGroupDraft(message,"SAY") then
+    K.UsageDiagnostics:Emit("feature.party.draft","draft","click")
+    M:Message("초대 요청을 일반 대화 입력창에 넣었습니다. Enter로 전송하세요.")
+  else M:Message("일반 대화로 초대 요청을 전송할 수 없습니다.") end
+end
+
+function P:InviteTarget(solo)
   local exists=call(UnitExists,"target")
-  if exists==false then M:Message("대상이 없습니다.");return end
+  if exists==false then
+    if solo then self:SayInviteRequest() else M:Message("대상이 없습니다.") end
+    return
+  end
   if exists~=true or call(UnitIsPlayer,"target")~=true or call(UnitIsFriend,"player","target")~=true
     or call(UnitIsUnit,"target","player")~=false then
     M:Message("초대할 수 있는 우호 플레이어를 선택해 주세요.");return
+  end
+  local grouped=call(UnitInAnyGroup,"target",home)
+  local joining=solo and grouped==true
+  if not joining and (grouped~=false or call(UnitInAnyGroup,"target",instance)~=false) then
+    M:Message("대상이 이미 그룹에 속했거나 그룹 상태를 확인할 수 없습니다.");return
+  end
+  local name=calls:ReadUnitWhisperName("target")
+  if not name then M:Message("초대할 대상의 전체 이름을 확인할 수 없습니다.");return end
+  if joining then
+    local status=calls:SubmitPartyJoinRequest(name)
+    if status=="ok" then K.UsageDiagnostics:Emit("feature.party.execute","request","click")
+    elseif status~="recent" then M:Message("파티 참여 요청을 보낼 수 없습니다. 우클릭 기본 메뉴의 지원·접근 상태를 확인하세요.") end
+    return
   end
   local info=C_PartyInfo
   if type(info and info.InviteUnit)~="function" then M:Message("파티 초대 API를 사용할 수 없습니다.");return end
   if call(IsInGroup,home)==true and call(info.CanInvite)~=true then
     M:Message("현재 초대 권한을 확인할 수 없습니다.");return
   end
-  if call(UnitInAnyGroup,"target",home)~=false or call(UnitInAnyGroup,"target",instance)~=false then
-    M:Message("대상이 이미 그룹에 속했거나 그룹 상태를 확인할 수 없습니다.");return
-  end
-  local name=calls:ReadUnitWhisperName("target")
-  if not name then M:Message("초대할 대상의 전체 이름을 확인할 수 없습니다.");return end
   local status=calls:SubmitPartyInvite(name)
   if status=="ok" then K.UsageDiagnostics:Emit("feature.party.execute","request","click") end
   if status~="ok" and status~="recent" then M:Message("파티 초대 요청을 보낼 수 없습니다.") end
@@ -134,7 +157,8 @@ function P:Click(button,mouseButton)
   local mode,channel,category,canInvite=self:ReadMode()
   if mode~=button.mode or channel~=button.channel or canInvite~=button.canInvite then self:Refresh();return end
   local leaving=call(IsShiftKeyDown)==true
-  if not leaving and canInvite then self:InviteTarget();return end
+  local greetWithoutTarget=channel and chat:GetDB().chatAutoGreeting==true and call(UnitExists,"target")==false
+  if not leaving and canInvite and not greetWithoutTarget then self:InviteTarget(mode=="solo");return end
   if not channel then return end
   local leave=C_PartyInfo and C_PartyInfo.LeaveParty
   if leaving and type(leave)~="function" then M:Message("파티 탈퇴 API를 사용할 수 없습니다.");return end
@@ -183,7 +207,16 @@ function P:Tooltip(button)
   else
     GameTooltip:SetText(labels[button.channel] or "파티")
   end
-  GameTooltip:AddLine(button.canInvite and "좌클릭 · 선택한 우호 플레이어 초대" or "좌클릭 · 인사",1,1,1,true)
+  if not button.channel then
+    GameTooltip:AddLine("좌클릭 · 대상이 없으면 일반 대화로 초대 요청",1,1,1,true)
+    GameTooltip:AddLine("파티 소속 아군 대상 · 파티 참여 요청",1,1,1,true)
+    GameTooltip:AddLine("그룹 없는 아군 대상 · 파티 초대",1,1,1,true)
+  else
+    local action=button.canInvite and (chat:GetDB().chatAutoGreeting==true
+      and "좌클릭 · 우호 대상 초대 / 대상 없으면 인사 (반복 가능)" or "좌클릭 · 선택한 우호 플레이어 초대")
+      or "좌클릭 · 인사 (반복 가능)"
+    GameTooltip:AddLine(action,1,1,1,true)
+  end
   if button.channel then GameTooltip:AddLine("Shift+좌클릭 · 작별 인사 후 탈퇴",1,1,1,true) end
   GameTooltip:AddLine("우클릭 · 선택한 아군 또는 내 파티 메뉴",1,1,1,true)
   GameTooltip:AddLine("Alt+드래그 · 위치 이동",1,1,1,true)
