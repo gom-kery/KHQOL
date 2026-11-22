@@ -1,3 +1,19 @@
+## 1.12.0.10 대표 기능 검색과 상세 탐색 분리
+
+SettingsSearchEntries.lua는 기존 논리 control ID를 대상으로 하는 feature, 실제 모듈 관리 ON/OFF의 usage, 순수 화면 바로가기 screen을 N.searchEntryRoles에 명시한다. 문자열 금칙 목록/상위 경로 추측으로 역할을 판정하지 않는다. Register는 기존 ID와 표시명 변환을 유지해 역할을 연결하고 Search는 이 역할이 있는 항목에만 .9의 최종 표시명 일치를 적용한다. 전체 path/범위/상태는 결과 표현용이다.
+
+화면 진입은 search.screen.<screen ID>, 실험실 진입은 search.lab.<기존 module key>인 순수 탐색 ID다. 새 module/사용 상태/저장 모델/진단 카탈로그 항목이 아니다. 기존 상세 control은 검색 대상에서만 빠지며 ID/Attach/논리 경로/직접 Open/위치 편집/진단을 유지한다. 같은 제목의 다른 ID를 합치지 않는다. 실제 메뉴 이름/사용 토글/기능은 추가하지 않는다.
+
+TOC는 SettingsText.lua 뒤에 helper를 로드한다. FinalizeInstallation은 BuildScreens와 설치/prune 완료 후 최초 UI 생성 전에 BuildFeatureSearch를 한 번 실행한다. 설치된 화면/owner만 seed하며 재호출은 멱등이다. 모든 설정 builder를 런타임에서 선생성하지 않는다. 화면 생성 Attach는 동일 ID를 보강하며 최초/생성 후 검색 집합이 같다. 관리의 이동 전용 중복 행은 UI에 남기고 검색에서 제외한다.
+
+Open은 기존 정확한 screen/section·펼침/강조/세대 검증을 유지한다. 순수 화면 진입은 상단으로 이동한다. 기존 버튼/체크박스의 클릭 callback을 실행하지 않으며 시간 도구/프로필도 설정으로만 이동한다. 기능 사용 관리 결과에 종류를 명시한다. 새 게임 이벤트/타이머/폴링/DB나 공개 API 변경은 없다.
+
+## 1.12.0.9 검색 판정과 탐색 표현 분리
+
+SettingsNavigation:Register는 logicalTitle/ID/route/소유자/진단 정체성을 그대로 유지하고, DisplayRouteText 후의 item.title에서 searchName을 만든다. searchTitle은 이 캐시의 원본 표시 제목이다. 최초/설치 정리/Attach/builder 도움말 재등록에서 같은 항목을 갱신하며 Search도 title의 직접 변경을 감지한다. path를 구분자로 분해하거나 값 표시 control:GetText/getter를 검색 이름으로 사용하지 않는다.
+
+Search는 정규화된 쿼리의 모든 단어를 같은 searchName에 plain find로 적용한다. 이름 없음/빈 쿼리는 결과 없음이다. 설명·baseAliases/aliases·호환 words는 다른 소비자용 메타데이터로 보존하되 일치 근거로 쓰지 않는다. 기존 경로 정렬과 중복 제목의 고유 ID는 유지한다. 전체 path와 Scope/Status는 결과 표현에만 사용한다. BuildSearch는 공백 입력을 숨기고 도움말을 새 규칙으로 안내한다. Open/취소/세대 검증/펼치기/스크롤/강조 소유권은 바꾸지 않는다. 게임 기능/모듈/저장/타이머 계약 변경은 없다.
+
 ## 1.12.0.8 마법사 갑옷 대체 판정 보완
 
 BuffReminder/Core.lua의 local mageArmorAlternatives는 사용자 지정 7302/6117만 서로 연결한다. 접속 직업이 MAGE이며 두 주문 중 하나를 감시할 때만 같은 기존 AuraReader batch에 두 ID를 포함한다. 등록 DB에 추가하거나 enabled/displayMode를 바꾸지 않는다. 개별 GetBuffState/RecordBuffState는 원래 관측값을 기록하고, 상대가 확정 ACTIVE일 때 MISSING 표시만 제외한다. 활성 갑옷 EXPIRING과 기존 deadline은 유지한다. UNKNOWN을 ACTIVE/MISSING으로 변환하거나 다른 API로 재조회하지 않는다. 클래스 선택 UI는 접속 직업의 판정을 바꾸지 않는다. 직업별 목록은 계정 공용이며 프로필 전환으로 목록을 이관/복원하지 않는다. 새 이벤트/폴링/옵션/파일/로드 연결은 없다.

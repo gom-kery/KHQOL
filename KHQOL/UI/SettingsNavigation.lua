@@ -10,7 +10,10 @@ function N:Preferences()
   K.db.toolWindows.preferences=K.db.toolWindows.preferences or {}
   return K.db.toolWindows.preferences
 end
-local function token(text) return (text or ""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):lower():gsub("%s+"," ") end
+local function token(text)
+  if type(text)~="string" then return "" end
+  return text:gsub("|[cC]%x%x%x%x%x%x%x%x",""):gsub("|[rR]",""):lower():gsub("%s+"," "):match("^%s*(.-)%s*$")
+end
 function N:ID(p,title) return table.concat({p.module or "general",p.tab or "",p.castUnit or "",p.unit or "",p.part or "",p.category or "",p.section or "",title or ""},"/") end
 function N:UnitRoute(unit,part,category)
   return {module="unitFrames",unit=unit,part=part,
@@ -80,7 +83,12 @@ function N:Register(p,title,description,aliases)
     local view=R:ScreenFor(p,title)
     item.aliases=item.aliases.." "..title.." "..(view.aliases or "")
   end
-  item.path=self:Path(p,title);item.scope=self:Scope(p,title)
+  item.searchEntry=self.searchEntryRoles and self.searchEntryRoles[id] or nil
+  item.path=item.searchEntry and item.searchEntry.wholeScreen and self:Path(p) or self:Path(p,title)
+  item.scope=self:Scope(p,title)
+  -- Match only the structured, post-conversion leaf title. Keep path/help/alias
+  -- metadata for presentation and other consumers, never as match evidence.
+  item.searchTitle=item.title;item.searchName=token(item.title)
   item.words=token(item.path.." "..item.description.." "..item.aliases.." "..(p.module or ""))
   return item
 end
@@ -133,18 +141,18 @@ function N:Status(item)
   if item.control and not UI:IsAvailable(item.control,item.available) then return "연결된 기능·표시 조건 확인" end
   return item.scope
 end
-local aliases={
-  ["크기"]="size font",["레벨"]="level",["이름"]="name",["위치"]="position anchor move",["체력"]="health hp",["색상"]="color colour",
-  ["버프"]="buff aura",["디버프"]="debuff aura",["토템"]="totem",["시계"]="clock time",["수리"]="repair",["퀘스트"]="quest",["폭"]="width",
-}
 function N:Search(query)
   query=token(query);local found={};if query=="" then return found end
   for _,item in pairs(self.items) do
-    local words=item.words
-    for ko,en in pairs(aliases) do if words:find(ko,1,true) then words=words.." "..en end end
-    local match=true
+    if self.searchEntryRoles and self.searchEntryRoles[item.id] then
+    local words=item.searchName
+    if item.searchTitle~=item.title or words==nil then
+      item.searchTitle=item.title;words=token(item.title);item.searchName=words
+    end
+    local match=words~=""
     for word in query:gmatch("%S+") do if not words:find(word,1,true) then match=false;break end end
     if match then found[#found+1]=item end
+    end
   end
   table.sort(found,function(a,b) return a.path<b.path end)
   return found
@@ -226,6 +234,7 @@ function N:Open(route,itemID,restoreOnly)
       if C_Timer and C_Timer.After then C_Timer.After(1.4,function()
         if N.serial==serial and K.profileGeneration==generation then h:Hide() end
       end) end
+    elseif item and item.searchEntry and item.searchEntry.kind=="screen" then s.scroll:SetVerticalScroll(0)
     elseif not itemID then N:RestoreScroll(s,route) end
   end
   if C_Timer and C_Timer.After then C_Timer.After(0,focus) else focus() end
@@ -271,7 +280,7 @@ function N:EditorMeta(t)
 end
 function N:BuildSearch(s,x,y,width)
   local box=UI:CreateEditBox(s,x,y,width,nil,nil);box:SetMaxLetters(80)
-  UI:AttachTooltip(box,"설정 검색","설정 이름·설명·별칭 검색. 예: 레벨 크기, 이름 위치, 자동 수리, quest width. 결과 선택으로 해당 항목에 이동합니다.")
+  UI:AttachTooltip(box,"설정 검색","기능 설정의 대표 항목과 기능 사용 관리의 ON/OFF 항목을 검색합니다. 외형 조절·위치 초기화 등 세부 항목은 설정 화면 안에서 조절하세요. 예: 퀘스트, 버프, 휴지통, 말머리. 여러 단어는 같은 이름 안에 모두 있어야 합니다.")
   local pane=CreateFrame("Frame",nil,s,"BackdropTemplate");pane:SetFrameLevel(s:GetFrameLevel()+50);pane:SetClampedToScreen(true);UI:Surface(pane,.98)
   pane:SetPoint("TOPLEFT",box,"BOTTOMLEFT",0,-4);pane:SetWidth(width);pane:Hide();s.searchResults=pane;s.searchBox=box
   local viewport=CreateFrame("ScrollFrame",nil,pane);viewport:SetPoint("TOPLEFT",6,-6);viewport:SetPoint("BOTTOMRIGHT",-6,6)
@@ -281,7 +290,8 @@ function N:BuildSearch(s,x,y,width)
   end)
   local function changed()
     N:CancelSearch(s);if not s:IsShown() then return end
-    local results=N:Search(box:GetText());if box:GetText()=="" then return end
+    local query=box:GetText();if token(query)=="" then return end
+    local results=N:Search(query)
     local width=math.max(260,math.min(680,s:GetWidth()-T.SidebarWidth-50));pane:SetWidth(width);list:SetWidth(width-12)
     local serial=N.serial;local generation=K.profileGeneration
     local listHeight=0
@@ -297,7 +307,7 @@ function N:BuildSearch(s,x,y,width)
       end
       row.item=item;row.searchSerial=serial;row.searchGeneration=generation
       row:SetWidth(width-12);row:GetFontString():SetWidth(width-28);row:GetFontString():SetWordWrap(true);row.detail:SetWidth(width-28)
-      row:SetText(item.path);row.detail:SetText(N:Status(item))
+      row:SetText(item.path);row.detail:SetText((item.searchEntry and item.searchEntry.kind=="usage" and "기능 사용 관리 · " or "")..N:Status(item))
       local titleHeight=row:GetFontString():GetStringHeight()
       row.detail:ClearAllPoints();row.detail:SetPoint("TOPLEFT",8,-titleHeight-11)
       row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-listHeight)

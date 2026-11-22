@@ -72,5 +72,6 @@ function R:FinalizeInstallation()
   pruneModuleGroups(self)
   self:BuildScreens()
   prunePositionAndSearch(self)
+  UI.SettingsNavigation:BuildFeatureSearch()
   self.installationFinalized=true
 end
