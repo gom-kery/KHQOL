@@ -1,3 +1,11 @@
+## 1.12.0.11 채팅 허용 판정·대체 알림·누락 기본값
+
+PreSend는 공개 InChatMessagingLockdown=false를 필수로 하고 전투 상태 읽기/금지 프레임을 검사한다. 전투 중 IsProtected가 false로 확인된 입력창만 기존 가공을 허용한다. 제한/비공개/실패 상태에서 원문과 기본 전송의 소유권을 유지하며 전송 API 교체·예외 재시도·예약 재전송은 없다. 기존 callback 등록과 진단/사용자 문구 저장 계약은 유지한다.
+
+BuffReminder/Core.lua의 local alternativeGroups/alternativesByClass는 접속 직업과 정적 Spell ID를 연결한다. 활성 등록이 있는 그룹만 기존 한 batch의 관찰 ID를 확장하며 저장 행을 추가/활성화하지 않는다. MAGE 7302/6117의 기존 의미를 보존하고 PALADIN 19 ID를 ANY-OF 누락 억제 정책으로 추가했다. 이는 게임 중첩 모델이 아니며 실제 ACTIVE/MISSING/UNKNOWN이나 EXPIRING을 덮어쓰지 않는다. 같은 직업의 모든 버프/무기·토템을 하나로 묶지 않는다. 다른 직업 조사/보류는 배포의 BUFF-GROUP-RESEARCH.md에 있다.
+
+음식의 기존 FBR InitializeDatabase defaults와 공유 professionProfileDefaults의 세 값만 바꿨다. 기존 MergeDefaults 정책/프로필 레시피/참조 유지/전송 schema 생성 경로를 그대로 사용해 nil만 새 기본값으로 채우고 유효 false/MANUAL은 보존한다. 부모 모듈 사용/계정 등록 목록/캐릭터 데이터는 바꾸지 않는다. 새 설치·누락값의 의도한 동작 변경과 기존 사용자 값 보존을 별도 fixture로 검증한다. 스키마·포맷·TOC 수명·진단 카탈로그 변경은 없다.
+
 ## 1.12.0.10 대표 기능 검색과 상세 탐색 분리
 
 SettingsSearchEntries.lua는 기존 논리 control ID를 대상으로 하는 feature, 실제 모듈 관리 ON/OFF의 usage, 순수 화면 바로가기 screen을 N.searchEntryRoles에 명시한다. 문자열 금칙 목록/상위 경로 추측으로 역할을 판정하지 않는다. Register는 기존 ID와 표시명 변환을 유지해 역할을 연결하고 Search는 이 역할이 있는 항목에만 .9의 최종 표시명 일치를 적용한다. 전체 path/범위/상태는 결과 표현용이다.

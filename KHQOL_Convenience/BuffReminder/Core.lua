@@ -7,9 +7,24 @@ local function isSecret(value)
     return type(issecretvalue) == "function" and issecretvalue(value)
 end
 
--- These two registered choices satisfy the same Mage armor requirement.
--- Keep their original IDs, settings and observed aura states independent.
-local mageArmorAlternatives = { [7302] = 6117, [6117] = 7302 }
+-- Any observed member satisfies the group's missing-reminder requirement.
+-- Paladin blessings may coexist from different casters: this is an alert
+-- policy, not a claim that those actual aura states are mutually exclusive.
+local alternativeGroups = {
+    MAGE = { {7302, 6117} },
+    PALADIN = { {
+        19740, 19834, 19835, 19836, 19837, 19838, 25291, 25782, 25916, -- Might, all ranks/Greater
+        19742, 19850, 19852, 19853, 19854, 25290, 25894, 25918, -- Wisdom, all ranks/Greater
+        20217, 25898, -- Kings/Greater
+    } },
+}
+local alternativesByClass = {}
+for class, groups in pairs(alternativeGroups) do
+    local byID = {}; alternativesByClass[class] = byID
+    for _, group in ipairs(groups) do
+        for _, id in ipairs(group) do byID[id] = group end
+    end
+end
 
 FBR.VERSION = 1
 FBR.DEFAULT_THRESHOLD = 10
@@ -64,7 +79,7 @@ function FBR:InitializeDatabase()
         settingsPosition = { point = "CENTER", x = 0, y = 0 },
         layoutDirection = "RIGHT", glowType = "PIXEL", glowColor = {1,.8,.15,1},
         classes = {}, selectedClass = nil, debug = false,
-        food = {enabled=false,mode="MANUAL",itemID=0,direction="VERTICAL",placement="ABOVE"},
+        food = {enabled=true,mode="AUTO",itemID=0,direction="VERTICAL",placement="ABOVE"},
         sleepingBag={enabled=true,placement="BELOW",expiryAlert=true},
     }
     self.profileDefaults = defaults
@@ -452,12 +467,19 @@ function FBR:RefreshAlerts()
         for _,buff in ipairs(self:GetCurrentClassBuffs()) do
             if buff.enabled and not self:IsCommonDuplicate(buff.spellID) then local name=self:GetSpellDetails(buff.spellID);registered[buff.spellID]={name=name} end
         end
-        local mageArmors = self:GetCurrentClass()=="MAGE" and (registered[7302] or registered[6117])
-        if mageArmors then
-            -- Read the equivalent in the existing batch even if its reminder
-            -- is disabled/unregistered. Never insert or enable a saved row.
-            for id in pairs(mageArmorAlternatives) do
-                if not registered[id] then registered[id]={name=self:GetSpellDetails(id)} end
+        local alternatives = alternativesByClass[self:GetCurrentClass()]
+        local observedGroups = {}
+        if alternatives then
+            for id in pairs(registered) do
+                local group = alternatives[id]
+                if group then observedGroups[group] = true end
+            end
+            -- Observe equivalents in the existing batch without adding or
+            -- enabling saved rows. No relevant registration means no expansion.
+            for group in pairs(observedGroups) do
+                for _, id in ipairs(group) do
+                    if not registered[id] then registered[id]={name=self:GetSpellDetails(id)} end
+                end
             end
         end
         if self:CommonConfig().rested then registered[429959]={name=self:GetSpellDetails(429959) or "충분한 휴식"} end
@@ -467,9 +489,14 @@ function FBR:RefreshAlerts()
         for index, buff in ipairs(self:GetCurrentClassBuffs()) do
             if buff.enabled and not self:IsCommonDuplicate(buff.spellID) then
                 local state, remaining, name, icon = self:GetBuffState(buff)
-                local alternative = mageArmors and mageArmorAlternatives[buff.spellID]
-                local equivalent = alternative and self.auraBatch[alternative]
-                local satisfied = state=="MISSING" and equivalent and equivalent.state=="ACTIVE"
+                local group = alternatives and alternatives[buff.spellID]
+                local satisfied = false
+                if state=="MISSING" and group and observedGroups[group] then
+                    for _, id in ipairs(group) do
+                        local equivalent = id~=buff.spellID and self.auraBatch[id]
+                        if equivalent and equivalent.state=="ACTIVE" then satisfied=true;break end
+                    end
+                end
                 if not satisfied and self:IsDisplayModeActive(buff) and (state == "MISSING" or state == "EXPIRING") then
                     alerts[#alerts + 1] = { key = buff.spellID, index = index, state = state, remaining = remaining, name = name, icon = icon,
                         cast=self:ResolveBuffCast(buff.spellID),castUnit="player" }

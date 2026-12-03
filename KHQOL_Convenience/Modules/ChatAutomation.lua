@@ -158,8 +158,14 @@ function A:PrepareMessage(value,channel)
   return value:find("|H",1,true) and value or self:ClipMessage(value,255) or value
 end
 function A:PreSend(box)
-  if not (K.db and K.db.general and K.db.general.chatPrefixes==true) or not box or call(box.IsForbidden,box)==true then return end
-  if call(InCombatLockdown)==true and call(box.IsProtected,box)==true then return end
+  if not (K.db and K.db.general and K.db.general.chatPrefixes==true) or not box then return end
+  -- Chat restrictions and protected frames are independent. A public false
+  -- permits prefixing during ordinary combat, never a restricted native send.
+  if call(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)~=false then return end
+  local combat=call(InCombatLockdown)
+  if type(combat)~="boolean" then return end
+  if call(box.IsForbidden,box)~=false then return end
+  if combat and call(box.IsProtected,box)~=false then return end
   local channel=call(box.GetChatType,box) or call(box.GetAttribute,box,"chatType")
   if not text(channel) or not supported[channel] then return end
   local value=call(box.GetText,box)

@@ -12,7 +12,7 @@ local rangePersonal = {"rangeSpellID","rangeSpellName","hunterMeleeSpellID","hun
 -- Also used by the transfer schema when the owning package is absent.
 KHQOL.professionProfileDefaults={
   enabled=false,locked=true,layout="horizontal",rows=2,iconSize=36,showSkill=true,showAltProfessions=false,showAltSecondaryProfessions=true,
-  rankGuide={enabled=false,locations=true,notes=true},
+  rankGuide={enabled=true,locations=true,notes=true},
   fontSize=14,skillFontSize=12,skillPosition="inside",backgroundAlpha=.92,direction="right",cellGap=4,
   position={point="CENTER",relativePoint="CENTER",x=160,y=0},order={},
   style={color={1,1,1,1},effect="OUTLINE"},

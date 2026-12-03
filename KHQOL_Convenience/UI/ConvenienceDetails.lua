@@ -14,7 +14,7 @@ function KHQOL.modules.generalConvenience:BuildSettings(parent,y,panelKey)
   end
   local party,guild=legacy("declinePartyInvites"),legacy("declineGuildInvites")
   local A=KHQOL.modules.chatAutomation
-  local prefixes=check("말머리 사용",legacy("chatPrefixes"),legacySet("chatPrefixes"),"일반·파티·길드·공격대 발신에 적용합니다. 각 10글자, 캐릭터별 저장. /말머리 명령도 사용할 수 있습니다.",function() return A.preSendSupported==true end)
+  local prefixes=check("말머리 사용",legacy("chatPrefixes"),legacySet("chatPrefixes"),"일반·파티·길드·공격대 발신에 적용합니다. 각 10글자, 캐릭터별 저장. /말머리 명령도 사용할 수 있습니다. 전투 중에도 채팅 제한이 없으면 적용하며, 제한·상태 확인 불가·전투 중 보호된 입력창에서는 원문을 유지합니다.",function() return A.preSendSupported==true end)
   prefixes.fields={}
   for _,entry in ipairs({{"SAY","일반 말머리"},{"PARTY","파티 말머리"},{"GUILD","길드 말머리"},{"RAID","공격대 말머리"}}) do
     local channel,title=entry[1],entry[2]
