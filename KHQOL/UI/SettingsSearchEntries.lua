@@ -3,6 +3,10 @@
 local _,K=...
 local N,R=K.UI.SettingsNavigation,K.UI.SettingsRegistry
 local controls={
+  {route={module="convenienceParty",screen="party",section="전리품 설정"},title="던전 입장 시 전리품 설정 표시",id="convenienceParty//////전리품 설정/던전 입장 시 전리품 설정 표시",searchAliases="전리품 분배 품질 loot"},
+  {route={module="convenienceParty",screen="party",section="귓속말 신청 관리"},title="귓속말 신청 관리",id="convenienceParty//////귓속말 신청 관리/귓속말 신청 관리",searchAliases="귓말 파티모집 신청 거절 직업 필터"},
+  {route={module="todo",screen="note"},title="좌표 일괄 등록",id="todo///////좌표 일괄 등록",searchAliases="좌표 붙여넣기 원문 저장"},
+
   {route={module="buffReminder",screen="buff",section="버프 등록"},title="약초 찾기",id="buffReminder//////버프 등록/약초 찾기"},
   {route={module="buffReminder",screen="buff",section="버프 등록"},title="광물 찾기",id="buffReminder//////버프 등록/광물 찾기"},
   {route={module="basicUI",screen="nativeAlerts",section="세계 새로고침 알림",scope="계정 공용"},title="세계 새로고침 알림",id="basicUI//////세계 새로고침 알림/세계 새로고침 알림",searchAliases="세계 새로고침 Shard Transfer"},

@@ -7,7 +7,7 @@ local optionalFrames={unitFrames=true,partyFrames=true}
 local common = {"minimap","locked","debug","enabled","general","settingsWindow"}
 local commonKeys={};for _,key in ipairs(common) do commonKeys[key]=true end
 local noteUI = {navigation=true,transparent=true,backgroundAlpha=true,fontSize=true,tabSpaces=true,
-  closeOnEscape=true,minimap=true,window=true}
+  closeOnEscape=true,minimap=true,window=true,coordinateWindow=true}
 local rangePersonal = {"rangeSpellID","rangeSpellName","hunterMeleeSpellID","hunterMeleeSpellName","meleeSpellID","meleeSpellName","rangedSpellID","rangedSpellName"}
 -- Also used by the transfer schema when the owning package is absent.
 KHQOL.professionProfileDefaults={
@@ -53,6 +53,42 @@ local function overlay(target, source)
 end
 local copy=KHQOL.CopyProfileValue
 local replace=KHQOL.ReplaceProfileValue
+-- One account-wide upgrade, applied before the selected profile is restored.
+-- The marker is outside profile payloads so later user choices/imports survive.
+function KHQOL:ApplyFeatureDefaults1315()
+  local db=self.db
+  local global=db.globalData
+  if global.featureDefaults1315==true then return false end
+  local function field(owner,key)
+    if type(owner[key])~="table" then owner[key]={} end
+    return owner[key]
+  end
+  local function settings(owner)
+    local modules=field(owner,"modules")
+    field(field(modules,"generalConvenience"),"partyTools").whisperEnabled=true
+    local categories=field(field(modules,"objectHighlight"),"categories")
+    field(categories,"herb").displayMode="BOTH"
+    field(categories,"ore").displayMode="BOTH"
+    field(categories,"chest").displayMode="MARKER"
+  end
+  settings(db)
+  for _,profile in pairs(db.profiles) do
+    if type(profile)=="table" and type(profile.settings)=="table" then
+      settings(profile.settings)
+      local values=field(profile,"legacy")
+      field(values,"buffReminder").gainSound=true
+      field(values,"campfire").gainSound=true
+    end
+  end
+  for key,variable in pairs({buffReminder="ForeverBuffReminderDB",campfire="CampfireAlertDB"}) do
+    if installed(key) or type(_G[variable])=="table" then
+      if type(_G[variable])~="table" then _G[variable]={} end
+      _G[variable].gainSound=true
+    end
+  end
+  global.featureDefaults1315=true
+  return true
+end
 function KHQOL:GetProfileCharacterKey()
   local name,realm
   if UnitFullName then name,realm=UnitFullName("player") end
@@ -345,6 +381,7 @@ function KHQOL:InitializeProfiles()
   if type(self.db.globalData)~="table" then self.db.globalData={} end
   local global=self.db.globalData
   global.profileCharacters=type(global.profileCharacters)=="table" and global.profileCharacters or {}
+  self:ApplyFeatureDefaults1315()
   if not global.profileCharacters[character] then
     -- Preserve per-character combat spell choices outside shared UI profiles.
     global.profileCharacters[character]={range=copy(FRangeDB or {}),cursorColor=copy(KHQOLCursorTrailCharDB or {})}

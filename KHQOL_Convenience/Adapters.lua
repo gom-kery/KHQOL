@@ -23,6 +23,7 @@ do local spec=R.entries.general
   end
 end
 do local spec=R.entries.generalConvenience
+  spec.profileChanged=function(m) m.partyTools.loot:Reset();m.partyTools.whispers:Reset() end
   spec.positions=function(m)
     local targets=m:BagTrashPositionTarget()
     m.buffThanks:AddPositionTarget(targets)
@@ -49,9 +50,11 @@ local function resetGeneral(keys)
 end
 R.entries.generalConvenience.resetProfile=function(_,profile,defaults)
   local modules=profile.settings.modules
+  local tools=modules.generalConvenience and modules.generalConvenience.partyTools
   local party=modules.generalConvenience and modules.generalConvenience.partyButton
   modules.generalConvenience=K.CopyProfileValue(defaults.settings.modules.generalConvenience)
   if party then modules.generalConvenience.partyButton=party end
+  if tools then modules.generalConvenience.partyTools=tools end
   resetGeneral(commonKeys)(nil,profile,defaults)
 end
 R.entries.generalConvenience.resetScope=function() return "현재 프로필의 가방·아이템, 상점·수리, 요청 자동 거절, 대화창 편의·버프 감사 알림 설정을 함께 복원합니다. 파티 버튼과 계정 공용 아이템 보호 목록은 유지합니다." end
@@ -70,6 +73,7 @@ R:Register("convenienceParty",{
     local party=K.CopyProfileValue(defaults.settings.modules.generalConvenience.partyButton)
     party.enabled=enabled
     modules.generalConvenience.partyButton=party
+    modules.generalConvenience.partyTools=K.CopyProfileValue(defaults.settings.modules.generalConvenience.partyTools)
     resetGeneral(partyKeys)(nil,profile,defaults)
   end,
   resetScope=function() return "현재 프로필의 파티 버튼 위치·메시지와 자동 인사 옵션을 복원합니다. 표시 설정과 캐릭터별 자동 인사 문구는 유지합니다." end,

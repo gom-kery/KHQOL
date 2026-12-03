@@ -78,7 +78,7 @@ function FBR:InitializeDatabase()
         position = { point = "CENTER", x = 0, y = 0 },
         settingsPosition = { point = "CENTER", x = 0, y = 0 },
         layoutDirection = "RIGHT", glowType = "PIXEL", glowColor = {1,.8,.15,1},
-        classes = {}, selectedClass = nil, debug = false,
+        classes = {}, selectedClass = nil, debug = false, gainSound=true,
         food = {enabled=true,mode="AUTO",itemID=0,direction="VERTICAL",placement="ABOVE"},
         sleepingBag={enabled=true,placement="BELOW",expiryAlert=true},
     }
@@ -447,6 +447,7 @@ end
 
 function FBR:RefreshAlerts()
     if _G.KHQOL and _G.KHQOL.db and not _G.KHQOL:GetEnabled("buffReminder") then
+        KHQOL.BuffGainSound:Reset("buffReminder")
         self:StopCountdown()
         if self.Food then self.Food:Stop() end
         self:StopCommon()
@@ -463,6 +464,7 @@ function FBR:RefreshAlerts()
         if not nextRefreshDelay or delay < nextRefreshDelay then nextRefreshDelay = delay end
     end
     if self.testMode then
+        KHQOL.BuffGainSound:Reset("buffReminder")
         alerts = self:GetTestAlerts()
         scheduleAt(0.5)
     else
@@ -511,6 +513,10 @@ function FBR:RefreshAlerts()
                 end
             end
         end
+        local soundCommon=self:CommonConfig()
+        local foodSound=ForeverBuffReminderDB.gainSound==true and soundCommon.wellFed
+        KHQOL.BuffGainSound:Observe("buffReminder","sleep",self.auraBatch[429959],ForeverBuffReminderDB.gainSound==true and soundCommon.rested and ForeverBuffReminderDB.sleepingBag.enabled)
+        KHQOL.BuffGainSound:Observe("buffReminder","food",foodSound and self.Food:ReadObservation().fed or nil,foodSound)
         local food=self.Food:Alert(self.auraBatch,scheduleAt)
         self:AppendCommonAlerts(alerts,food,self.auraBatch,scheduleAt)
         self:AppendGatheringAlerts(alerts)

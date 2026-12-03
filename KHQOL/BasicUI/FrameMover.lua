@@ -106,7 +106,7 @@ function M:ClampMap(r)
 end
 function M:Apply(r)
   if r.applying or r.moving then return end
-  if combat() and (r.name~="WorldMapFrame" or mapLocked(r.frame) or not self:GetDB().enabled) then self.pending=true; return end
+  if combat() then self.pending=true; return end
   local db=self:GetDB()
   local key=keyFor(r)
   if not db.enabled or not key then

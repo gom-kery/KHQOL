@@ -5,11 +5,13 @@ R:Register("clock",{variable="ForeverClockDB",setEnabled=function(m,on)
 end})
 R:Register("todo",{owner="clock",requires={"clock"},setEnabled=function(_,on)
   local fc=K.modules.clock
+  if not on and fc.CloseNoteBatch then fc:CloseNoteBatch() end
   if fc.todoFrame and not on then fc.todoFrame:Hide() end
   if fc.UpdateTodoMinimapButton then fc:UpdateTodoMinimapButton() end
   if fc.RefreshTodoNavigation then fc:RefreshTodoNavigation() end
 end})
 do local spec=R.entries.clock
+  spec.profileChanged=function(m) if m then m:CloseNoteBatch();m.noteBatchLast=nil end end
   if not spec.positions then spec.positions=function(m,focus,K) local provider=K.PositionProviders.clock;return provider and provider(focus,K) or {} end end
   spec.applyProfile=function(m,K)
   if not m.initialized then return end

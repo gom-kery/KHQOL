@@ -182,6 +182,12 @@ function T:Schema(includeLegacyProfessions)
   clock.todo.window.positionLocked=true;clock.todo.minimap.positionLocked=true
   clock.clockTools.positions={tools=K.CopyProfileValue(point),stopwatch=K.CopyProfileValue(point),alert=K.CopyProfileValue(point),timerBar=K.CopyProfileValue(point)}
   end
+  local party=schema.settings.modules.generalConvenience and schema.settings.modules.generalConvenience.partyTools
+  if party then
+    party.recruitmentMinimap.position=K.CopyProfileValue(point)
+    for _,id in ipairs({"WARRIOR","PALADIN","HUNTER","ROGUE","PRIEST","SHAMAN","MAGE","WARLOCK","DRUID"}) do party.classes[id]=false end
+    for slot=1,3 do party.lootPresets[slot]={method="",quality=3} end
+  end
   local buff=schema.legacy.buffReminder
   buff.classes={SHAMAN={specials={weapon={mainHand={enabled=false},offHand={enabled=false}},
     totems={FIRE={enabled=false},EARTH={enabled=false},WATER={enabled=false},AIR={enabled=false}}}}}
@@ -242,6 +248,16 @@ function T:Filter(source,includeLegacyProfessions)
   local function filter(value,schema,path,key)
     if schema==nil then reject(path,value,"현재 프로필 범위에서 제외");return end
     if type(value)~=type(schema) then reject(path,value,"타입 불일치");return end
+    if path=="profile.settings.modules.generalConvenience.partyTools.broadcast.channels" then
+      local result,count={},0
+      for name,selected in pairs(value) do
+        if type(name)=="string" and text(name,128) and name~="" and not name:find("[%z\1-\31\127|]")
+          and type(selected)=="boolean" and count<20 then
+          result[name]=selected;count=count+1;report.normal=report.normal+1
+        else reject(path,selected,"발송 채널 이름/개수 확인 필요") end
+      end
+      return result
+    end
     if path=="profile.legacy.range.distance.colorRanges" then
       local distance=K.modules.range and K.modules.range.Distance
       local rows,message=distance and distance:ValidateColorRanges(value)

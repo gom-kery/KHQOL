@@ -11,6 +11,7 @@ R:Register("campfire",{variable="CampfireAlertDB",setEnabled=function(m,on)
     end
   end
   if not on then
+    K.BuffGainSound:Reset("campfire")
     if m.CancelRediscovery then m:CancelRediscovery() end
     m:HideDiscovery()
   elseif m.ProcessAuras then m:ProcessAuras("khqol-enable") end
@@ -19,7 +20,7 @@ do local spec=R.entries.campfire
   if not spec.positions then spec.positions=function(m,focus,K) local provider=K.PositionProviders.campfire;return provider and provider(focus,K) or {} end end
   spec.applyProfile=function(m,K)
   if not m.initialized then return end
-  m:CancelRediscovery();m.rediscoveryUntil=nil;m.benefitAcquiredAt=nil
+  K.BuffGainSound:Reset("campfire");m:CancelRediscovery();m.rediscoveryUntil=nil;m.benefitAcquiredAt=nil
   m.db=CampfireAlertDB;m:HideDiscovery();m:ApplyLayout();m.ui.complete:Hide()
   local p=m.db.position;m.ui.root:ClearAllPoints();m.ui.root:SetPoint(p.point,UIParent,p.point,p.x,p.y)
   if not m.db.locked then m.ui.discovery:Show();m.ui.complete:Hide() end

@@ -6,7 +6,7 @@ local PU=K.PositionUtils
 local thanks="감사합니다."
 local home=LE_PARTY_CATEGORY_HOME or 1
 local instance=LE_PARTY_CATEGORY_INSTANCE or 2
-local defaults={enabled=false,locked=true,direction="right",duration=20,size=72,message=thanks,
+local defaults={enabled=false,locked=true,direction="right",duration=20,size=72,message=thanks,action="WHISPER",
   position={point="CENTER",relativePoint="CENTER",x=0,y=80}}
 
 M.defaults.buffThanks=defaults
@@ -52,7 +52,7 @@ function T:Layout()
       end
     end
   end
-  local editable=cfg.enabled and cfg.locked==false and not K.PositionEditor.active and K.WindowLayers:OutsideCombat()
+  local editable=cfg.enabled and cfg.action~="AUTO_EMOTE" and cfg.locked==false and not K.PositionEditor.active and K.WindowLayers:OutsideCombat()
   if editable and not self.movePreview then self.movePreview=self:CreateButton(true) end
   local preview=self.movePreview
   if preview then
@@ -122,7 +122,7 @@ end
 
 function T:AddPositionTarget(list)
   local cfg=M:GetDB().buffThanks
-  if not cfg.enabled then return end
+  if not cfg.enabled or cfg.action=="AUTO_EMOTE" then return end
   local size=self:IconSize(cfg)
   local preview=PU:Preview("buffThanks",cfg.position,size,size)
   local target=PU:Add(list,"buffThanks","generalConvenience","버프 알림",preview,PU:PointWriter(cfg.position),PU:Lock(cfg),
@@ -162,6 +162,11 @@ function T:Click(entry,button)
   if not entry or entry.button.entry~=entry then return end
   if button=="RightButton" then self:Close(entry);return end
   if button~="LeftButton" or entry.sending then return end
+  if M:GetDB().buffThanks.action=="AUTO_EMOTE" then
+    local ok,why=self:RequestEmote(entry.name,true)
+    if ok then self:Close(entry) else entry.reason=why;M:Message(why) end
+    return
+  end
   K.UsageDiagnostics:Emit("feature.thanks.click","execute","click")
 
   local chat=K.modules.chatEnhancement
@@ -211,7 +216,8 @@ function T:CreateButton(preview)
     GameTooltip:SetOwner(f,"ANCHOR_RIGHT");GameTooltip:SetText(preview and "버프 감사 알림 위치" or f.entry.name)
     if not preview then
       GameTooltip:AddLine(f.entry.spell,1,1,1)
-      GameTooltip:AddLine("좌클릭: 감사 귓속말 · 우클릭: 닫기",.82,.82,.82,true)
+      GameTooltip:AddLine(M:GetDB().buffThanks.action=="AUTO_EMOTE" and "좌클릭: 감사 표현 요청 · 우클릭: 닫기" or "좌클릭: 감사 귓속말 · 우클릭: 닫기",.82,.82,.82,true)
+      if f.entry.reason then GameTooltip:AddLine(f.entry.reason,1,.7,.3,true) end
     end
     if M:GetDB().buffThanks.locked==false then GameTooltip:AddLine("좌클릭 드래그: 알림 묶음 이동",.82,.82,.82,true) end
     GameTooltip:Show()
@@ -225,12 +231,13 @@ function T:CreateButton(preview)
   return button
 end
 
-function T:Show(name,icon,spell)
+function T:Show(name,icon,spell,reason)
+  if M:GetDB().buffThanks.action=="AUTO_EMOTE" then return end
   local button
   for _,candidate in ipairs(self.buttons) do if not candidate.entry then button=candidate;break end end
   if not button then button=self:CreateButton(false) end
   button.suppressClick=nil
-  local entry={button=button,name=name,spell=spell}
+  local entry={button=button,name=name,spell=spell,reason=reason}
   button.entry=entry;button.icon:SetTexture(icon);button.label:SetText(name)
   self.alerts[#self.alerts+1]=entry
   self:Layout();button:Show()
@@ -342,12 +349,45 @@ function T:CheckCaster(aura,id,expectedClass)
     end)
     if class==expectedClass then name=fullName end
   end
-  if name then self:Show(name,icon,spell) end
+  if name then
+    if M:GetDB().buffThanks.action=="AUTO_EMOTE" then
+      local ok,why=self:RequestEmote(name,false)
+      self.lastEmoteError=not ok and why or nil
+    else self:Show(name,icon,spell) end
+  end
+end
+
+function T:RequestEmote(name,manual)
+  local cfg=M:GetDB().buffThanks
+  if not cfg.enabled or cfg.action~="AUTO_EMOTE" or not self:IsSolo() then return nil,"자동 감사 설정/솔로 상태 확인 필요" end
+  if not K.IsPublicValue(name) or type(name)~="string" or name=="" or #name>256 or name:find("[%z\1-\31\127|]") then return nil,"버프 제공자 이름 확인 불가" end
+  if not manual and self.autoBlocked then return nil,"자동 감사 요청이 제한되어 자동 실행을 중단했습니다." end
+  local api=C_ChatInfo
+  if not api or type(api.PerformEmote)~="function" or call(api.InChatMessagingLockdown)~=false then return nil,"감사 표현 API/채팅 제한 확인 필요" end
+  local now=call(GetTime);if not K.IsPublicNumber(now) then return nil,"시간 확인 불가" end
+  self.autoSeen=self.autoSeen or {}
+  if not manual and self.autoSeen[name] and now-self.autoSeen[name]<10 then return true end
+  local count=0;for who,when in pairs(self.autoSeen) do if now-when>60 then self.autoSeen[who]=nil else count=count+1 end end
+  if count>=32 then self.autoSeen={} end
+  -- An explicit recipient avoids touching the player's combat target at all.
+  -- Automatic target clearing/restoration is protected and is not attempted.
+  self.autoSeen[name]=now
+  local state,accepted=K.ReadPublicAPI(api.PerformEmote,"THANK",name,false)
+  if state~="ok" or accepted~=true then
+    if not manual then self.autoBlocked=true end
+    return nil,"감사 표현 요청 거절/제한 · 타겟은 변경하지 않았습니다."
+  end
+  return true
 end
 
 function T:Configure()
   local cfg=M:GetDB().buffThanks
   self:FinishDrag()
+  if self.thanksAction~=cfg.action or self.generation~=K.profileGeneration or self.enabled~=cfg.enabled then
+    local actionChanged=self.thanksAction~=cfg.action
+    self.autoSeen=nil;self.autoBlocked=nil;self.lastEmoteError=nil;self.thanksAction=cfg.action
+    if actionChanged then self:Clear() end
+  end
   if not self.events then
     self.events=CreateFrame("Frame")
     self.events:SetScript("OnEvent",function(_,event,unit,update)

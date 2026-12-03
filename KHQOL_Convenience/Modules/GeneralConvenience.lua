@@ -152,6 +152,7 @@ function M:QueueInvite(kind,inviter,guild)
 end
 function M:ApplySettings()
   self:GetDB()
+  self.partyTools:Configure()
   self.partyControl:Configure()
   self.buffThanks:Configure()
   self:RefreshQuestRewardPrices()

@@ -103,18 +103,19 @@ end
 
 function D:Bounds(unit,relation)
   local perf,stamp=FR:BeginRangeWork("Bounds")
-  if not self.items then self:BuildItems() end
   if not self.spells then self:BuildSpells() end
   local result={kind="range",lower=0,lowerOpen=false,source="range checks"}
   local known=false
-  for _,tier in ipairs(self.items[relation] or {}) do
-    for _,id in ipairs(tier.ids) do
-      local within=boolean(C_Item and C_Item.IsItemInRange,id,unit)
-      if within==nil then within=boolean(IsItemInRange,id,unit) end
-      if within~=nil then
-        known=true
-        if within then upper(result,tier.yards,false) else lower(result,tier.yards,true) end
-        break
+  if FR.Range:ItemProbeAllowed(unit) then
+    if not self.items then self:BuildItems() end
+    for _,tier in ipairs(self.items[relation] or {}) do
+      for _,id in ipairs(tier.ids) do
+        local within=FR.Range:ReadItemRange(id,unit)
+        if within~=nil then
+          known=true
+          if within then upper(result,tier.yards,false) else lower(result,tier.yards,true) end
+          break
+        end
       end
     end
   end

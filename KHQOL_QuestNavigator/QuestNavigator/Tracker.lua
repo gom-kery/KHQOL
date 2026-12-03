@@ -399,9 +399,13 @@ function QN:CreateTrackerItem(index)
   b.Icon=b:CreateTexture(nil,"ARTWORK"); b.Icon:SetAllPoints()
   b.Cooldown=CreateFrame("Cooldown",nil,b,"CooldownFrameTemplate"); b.Cooldown:SetAllPoints()
   b:SetScript("OnEnter",function(button)
-    if button.logIndex and GameTooltip then
+    local index=button.logIndex
+    if button.questID then index=read(C_QuestLog.GetLogIndexForQuestID,button.questID) end
+    if QN.IsID(index) and GameTooltip then
       self.trackerTooltipOwner=button
-      GameTooltip:SetOwner(button,"ANCHOR_LEFT"); GameTooltip:SetQuestLogSpecialItem(button.logIndex); GameTooltip:Show()
+      GameTooltip:SetOwner(button,"ANCHOR_LEFT"); GameTooltip:SetQuestLogSpecialItem(index)
+      if button.questTitle then GameTooltip:AddLine(button.questTitle,1,.82,0,true) end
+      GameTooltip:Show()
     end
   end)
   b:SetScript("OnLeave",function(button)
@@ -409,6 +413,49 @@ function QN:CreateTrackerItem(index)
     if self.trackerTooltipOwner==button then self.trackerTooltipOwner=nil end
   end)
   self.trackerItemButtons[index]=b; return b
+end
+
+-- Prepare a separate combat item tray out of combat. Only the native secure
+-- state handler moves these buttons in combat; ordinary list rows remain free
+-- to fold/scroll without moving or rewriting any protected item binding.
+function QN:PrepareTrackerCombatItems(layer,layout,count)
+  if inCombat() or type(RegisterStateDriver)~="function" or type(layer.SetFrameRef)~="function" then return end
+  if not layer.combatTitle then
+    local title=CreateFrame("Frame",nil,layer);title:SetSize(212,22);title:Hide()
+    local background=title:CreateTexture(nil,"BACKGROUND");background:SetAllPoints();background:SetColorTexture(.03,.03,.03,.9)
+    local text=title:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");text:SetAllPoints();text:SetText("퀘스트 아이템 · 전투 중 고정");text:SetJustifyH("RIGHT")
+    layer.combatTitle=title;layer:SetFrameRef("dockTitle",title)
+  end
+  layer:SetAttribute("itemCount",count)
+  layer:SetAttribute("dockX",math.max(212,layout.x-self:GetTrackerWidth()-24));layer:SetAttribute("dockY",layout.y)
+  for i=1,count do
+    local item=self.trackerItemButtons[i];local _,_,_,x,y=item:GetPoint()
+    item:SetAttribute("inlineX",x);item:SetAttribute("inlineY",y);layer:SetFrameRef("item"..i,item)
+  end
+  if not layer.combatDriver then
+    layer:SetAttribute("_onstate-khqolitems",[[
+      local count=self:GetAttribute("itemCount") or 0
+      local combat=newstate==1 or newstate=="1"
+      local title=self:GetFrameRef("dockTitle")
+      if title then
+        if combat and count>0 then
+          title:ClearAllPoints();title:SetPoint("BOTTOMRIGHT",self,"BOTTOMLEFT",self:GetAttribute("dockX"),self:GetAttribute("dockY")+6);title:Show()
+        else title:Hide() end
+      end
+      for i=1,count do
+        local item=self:GetFrameRef("item"..i)
+        if item then
+          item:ClearAllPoints()
+          if combat then
+            local col=(i-1)%6;local row=math.floor((i-1)/6)
+            item:SetPoint("TOPRIGHT",self,"BOTTOMLEFT",self:GetAttribute("dockX")-col*34,self:GetAttribute("dockY")-row*34)
+          else item:SetPoint("TOPRIGHT",self,"BOTTOMLEFT",item:GetAttribute("inlineX"),item:GetAttribute("inlineY")) end
+        end
+      end
+    ]])
+    local ok=pcall(RegisterStateDriver,layer,"khqolitems","[combat]1;0")
+    layer.combatDriver=ok and true or nil
+  end
 end
 
 function QN:RefreshTrackerItems()
@@ -420,19 +467,14 @@ function QN:RefreshTrackerItems()
     return
   end
   if not layer then
-    if not RegisterStateDriver then return end
-    -- No parent or anchor relationship with the scrolling list. The state
-    -- driver hides old bindings on combat entry; only a fresh layout shows them again.
+    -- Independent protected item layer. Keep the last prepared bindings and
+    -- matching list geometry during combat; never rewrite secure attributes then.
     layer=CreateFrame("Frame",nil,UIParent,"SecureHandlerStateTemplate")
     layer:SetSize(1,1);layer:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",0,0);layer:Hide()
-    layer:SetAttribute("_onstate-questitems",[=[if newstate == "combat" then self:Hide() end]=])
-    RegisterStateDriver(layer,"questitems","[combat] combat; ready")
-    layer:HookScript("OnHide",function()
-      if not inCombat() then return end
-      if self.trackerEnabled then self:RequestTrackerLayout()
-      else self:RenderObjectiveTracker() end
-    end)
     self.trackerItemLayer,self.trackerItemButtons=layer,{}
+    layer:HookScript("OnAttributeChanged",function(_,name)
+      if name=="state-khqolitems" then self:RequestTrackerLayout() end
+    end)
   end
   layer:SetScale(layout.ratio)
   layer:SetFrameStrata(self.trackerAnchor:GetFrameStrata())
@@ -446,7 +488,7 @@ function QN:RefreshTrackerItems()
       count=count+1
       local item=self:CreateTrackerItem(count)
       item:ClearAllPoints();item:SetPoint("TOPRIGHT",layer,"BOTTOMLEFT",layout.x,layout.y-y)
-      item:SetAttribute("item",data.link);item.logIndex=data.index;item.Icon:SetTexture(data.texture)
+      item:SetAttribute("item",data.link);item.logIndex=data.index;item.questID=data.questID;item.questTitle=data.title;item.Icon:SetTexture(data.texture)
       local start,duration=read(GetQuestLogSpecialItemCooldown,data.index)
       if QN.IsNumber(start) and QN.IsNumber(duration) then item.Cooldown:SetCooldown(start,duration)
       else item.Cooldown:SetCooldown(0,0) end
@@ -455,9 +497,10 @@ function QN:RefreshTrackerItems()
   end
   for i=count+1,#self.trackerItemButtons do
     local item=self.trackerItemButtons[i]
-    item:Hide();item:SetAttribute("item",nil);item.logIndex=nil
+    item:Hide();item:SetAttribute("item",nil);item.logIndex=nil;item.questID=nil;item.questTitle=nil
   end
   layer:SetShown(count>0)
+  self:PrepareTrackerCombatItems(layer,layout,count)
 end
 function QN:AddTrackerText(row,text,y,width,complete)
   if not QN.IsText(text) or text=="" then return y end
@@ -546,7 +589,7 @@ function QN:RenderTrackerQuest(row,watch,width)
     y=self:AddTrackerText(row,read(C_QuestLog.GetNextWaypointText,id),y,textWidth)
   end
   if QN.IsText(link) then
-    row.questItem={link=link,texture=texture,index=index}
+    row.questItem={link=link,texture=texture,index=index,questID=id,title=title}
     y=math.max(y,36)
   end
   return math.max(32,y+6)
@@ -587,7 +630,8 @@ local function screenPoint(frame,horizontal,vertical,scale)
 end
 function QN:ScrollTracker(delta)
   if not self.trackerEnabled or not self.trackerScroll then return end
-  if inCombat() and self.trackerItemLayer and self.trackerItemLayer:IsShown() then return end
+  if inCombat() and self.trackerItemLayer and self.trackerItemLayer:IsShown()
+      and read(self.trackerItemLayer.GetAttribute,self.trackerItemLayer,"state-khqolitems")~=1 then return end
   self.trackerScroll:SetVerticalScroll(math.max(0,math.min(self.trackerScrollMax or 0,
     self.trackerScroll:GetVerticalScroll()-delta*self.trackerDB.fontSize*3)))
   self:RefreshTrackerItems()
@@ -715,9 +759,10 @@ end
 
 function QN:RenderObjectiveTracker()
   local locked=inCombat()
-  -- The stock driver hides the secure layer on its next update. Leave the
-  -- matching rows in place until that happens, even on the entry frame.
-  if locked and self.trackerItemLayer and self.trackerItemLayer:IsShown() then return end
+  -- Until the secure driver has moved item buttons into their combat tray,
+  -- retain matching geometry. No insecure protected-frame mutations occur.
+  if locked and self.trackerItemLayer and self.trackerItemLayer:IsShown()
+      and read(self.trackerItemLayer.GetAttribute,self.trackerItemLayer,"state-khqolitems")~=1 then self.trackerPending=true;return end
   if self.trackerTooltipOwner then
     if GameTooltip and GameTooltip:IsOwned(self.trackerTooltipOwner) then GameTooltip:Hide() end
     self.trackerTooltipOwner=nil
@@ -729,6 +774,10 @@ function QN:RenderObjectiveTracker()
     self.trackerViewport,self.trackerWatches=nil,nil
     if self.trackerScroll then self.trackerScroll:Hide(); self.trackerCountLabel:Hide() end
     if not locked then
+      local layer=self.trackerItemLayer
+      if layer and layer.combatDriver and type(UnregisterStateDriver)=="function" then
+        pcall(UnregisterStateDriver,layer,"khqolitems");layer.combatDriver=nil
+      end
       self:RestoreNativeTrackerPresentation()
       if self.trackerEvents then self.trackerEvents:UnregisterAllEvents() end
     end

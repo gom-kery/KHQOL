@@ -51,3 +51,5 @@ for _,action in ipairs(K.modules.clock.clockActions) do
   N:Register(route,title.." 보조키")
   N:Register(route,title.." 마우스 입력")
 end
+
+_G.KHQOL.UI.SettingsNavigation:Register({module="todo"},"좌표 일괄 등록","좌표 붙여넣기 원문 기록")

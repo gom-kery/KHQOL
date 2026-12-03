@@ -95,6 +95,9 @@ local function generalSettings(content,y,screen)
     b:Section(group.title)
     for _,item in ipairs(group.items) do
       local key,name,isGeneral=item[1],item.logicalTitle or item[2],item[3]
+      local custom=item.customToggle
+      local function getEnabled() if custom then return custom.get() end;return isGeneral and KHQOL.modules.general:GetDB()[key] or (not isGeneral and KHQOL:GetEnabled(key)) end
+      local function setEnabled(on) if custom then custom.set(on) elseif isGeneral then KHQOL.modules.general:SetConvenienceEnabled(key,on) else KHQOL:SetEnabled(key,on) end end
       local savedRoute=content.settingsRoute
       local suffix=item.navigationOnly and " →" or ""
       content.settingsRoute={module="general",screen="modules",displaySection=group.title,logicalLabel=name..suffix,displayLabel=item[2]..suffix}
@@ -104,7 +107,7 @@ local function generalSettings(content,y,screen)
       if item.tab and meta then meta=registry.groups[meta.group][item.tab] or meta end
       local labProtected=meta and meta.group=="labs" or KHQOL.LabLock:IsExperimental(key)
       local function open()
-        if item.tab then UI.SettingsNavigation:Open({module=key,tab=item.tab}) else KHQOL:OpenModule(route) end
+        if item.section then UI.SettingsNavigation:Open({module=route,section=item.section}) elseif item.tab then UI.SettingsNavigation:Open({module=key,tab=item.tab}) else KHQOL:OpenModule(route) end
       end
       if item.navigationOnly then
         local button=b:Button(name.." →",open)
@@ -112,8 +115,8 @@ local function generalSettings(content,y,screen)
         if meta then UI:AttachTooltip(button,name,meta.description) end
       else
       local checkbox=b:Checkbox(name,
-        function() return isGeneral and KHQOL.modules.general:GetDB()[key] or (not isGeneral and KHQOL:GetEnabled(key)) end,
-        function(on) if isGeneral then KHQOL.modules.general:SetConvenienceEnabled(key,on) else KHQOL:SetEnabled(key,on) end end,
+        getEnabled,
+        setEnabled,
         function() return not labProtected or KHQOL.LabLock:IsUnlocked() end)
       checkbox.labProtected=labProtected
       checkbox.text:SetWordWrap(true)
@@ -128,10 +131,10 @@ local function generalSettings(content,y,screen)
         shortcut.navigationOnly=true;shortcut.layoutGlyph=true;shortcut.layoutPreferredWidth=T.ButtonHeight
         shortcut.tooltipTitle="설정 바로가기";shortcut.tooltipDescription=""
       end
-      content.moduleControls[isGeneral and key or item.route or item.tab or key]=checkbox
+      content.moduleControls[custom and key or isGeneral and key or item.route or item.tab or key]=checkbox
       KHQOL.UsageDiagnostics:BindModule(checkbox,
-        function() return isGeneral and KHQOL.modules.general:GetDB()[key] or (not isGeneral and KHQOL:GetEnabled(key)) end,
-        function() return (isGeneral and "setting.general." or "setting.module.")..key end)
+        getEnabled,
+        function() return custom and custom.metric or (isGeneral and "setting.general." or "setting.module.")..key end)
       end
       content.settingsRoute=savedRoute;content.khqolSection=group.title
     end

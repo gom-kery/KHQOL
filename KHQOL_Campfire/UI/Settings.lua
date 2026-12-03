@@ -4,8 +4,11 @@ local function campfireSettings(content,y)
   local cfa=KHQOL.modules.campfire
   local b=UI:CreateBuilder(content,y)
   b:Section("알림 간격")
-  b:Slider("야영 효과 획득 후 재알림 지연",0,300,5,function() return cfa.db.rediscoveryDelay or 30 end,function(v) cfa.db.rediscoveryDelay=v; if cfa.benefitAcquiredAt then cfa:ScheduleRediscovery() end end,function(v) return v.."초" end)
-  b:Description("야영 효과를 얻은 뒤 이 시간 동안 모닥불 발견 알림을 숨깁니다. 기본값 30초이며, 0초에서도 획득 메시지는 3초간 유지합니다.")
+  b:Slider("야영 효과 획득 후 재알림 지연",5,30,5,function() return cfa:GetRediscoveryDelay()/60 end,function(v) if not KHQOL.IsPublicNumber(v) then return end;cfa.db.rediscoveryDelay=math.max(5,math.min(30,math.floor(v/5+.5)*5))*60; if cfa.benefitAcquiredAt then cfa:ScheduleRediscovery() end end,function(v) return v.."분" end)
+  b:Description("야영 효과를 얻은 뒤 이 시간 동안 모닥불 발견 알림을 숨깁니다. 5~30분, 5분 단위이며 신규 기본값은 10분입니다. 기존 범위 밖 값은 실행 시 새 범위에 맞춰 사용합니다.")
+  b:Section("획득 알림음")
+  b:Checkbox("버프 획득 알림음",function() return cfa.db.gainSound~=false end,function(v) cfa.db.gainSound=v;KHQOL.BuffGainSound:Reset("campfire") end)
+  b:Button("획득 알림음 미리듣기",function() local ok,why=KHQOL.BuffGainSound:Play(true);if not ok then cfa:Print(why) end end)
   b:Section("위치")
   b:PositionLock("위치 잠금",function() return cfa.db.locked end,function(on)
     cfa.db.locked=on

@@ -1,5 +1,5 @@
 local addonName, A = ...
-A.name, A.version = addonName, "1.12.2.11"
+A.name, A.version = addonName, "1.12.4.0"
 local K = assert(_G.KHQOL, "Install and enable KHQOL.")
 K.modules.minimap = A
 A.geometryEpsilon = 0.01

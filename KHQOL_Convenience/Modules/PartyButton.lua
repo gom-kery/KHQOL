@@ -132,27 +132,52 @@ function P:LeaveAfterFarewell(channel,category,delay)
   if delay then C_Timer.After(1,leave) else leave() end
 end
 
+-- Prepare attributes only. The inherited secure OnClick opens Blizzard's
+-- menu using SECURE_ACTIONS.togglemenu; addon Lua never calls UnitPopup here.
 function P:OpenPartyMenu(button)
-  local which,unit="SELF","player"
-  if call(UnitExists,"target")==true and call(UnitIsUnit,"target","player")==false
-    and call(UnitIsPlayer,"target")==true and call(UnitIsFriend,"player","target")==true then
-    local raidStatus,raidIndex=K.ReadPublicAPI(UnitInRaid,"target")
-    if raidStatus=="ok" and K.IsPublicNumber(raidIndex) and raidIndex>0 then
-      which,unit="RAID_PLAYER","target"
-    elseif raidStatus=="ok" and raidIndex==nil then
-      local party=call(UnitInParty,"target")
-      if type(party)=="boolean" then which,unit=party and "PARTY" or "PLAYER","target" end
+  if not button or button~=self.button or call(InCombatLockdown)~=false then return false end
+  button:SetAttribute("*type2",nil)
+  if not self.secureMenu or button~=self.button or not self:GetDB().enabled
+    or K.PositionEditor.active or button.positionMoving then return false end
+  if call(button.GetAttribute,button,"state-khqolcombat")~="idle" then
+    self.menuReason="기본 메뉴의 보안 상태를 확인할 수 없습니다.";return false
+  end
+  if type(UnitPopup_OpenMenu)~="function" then self.menuReason="기본 파티 메뉴 API를 사용할 수 없습니다.";return false end
+  local exists=call(UnitExists,"target")
+  if type(exists)~="boolean" then self.menuReason="대상 정보를 확인할 수 없습니다.";return false end
+  local unit="player"
+  if exists then
+    local own,player,friendly=call(UnitIsUnit,"target","player"),call(UnitIsPlayer,"target"),call(UnitIsFriend,"player","target")
+    if type(own)~="boolean" or type(player)~="boolean" or type(friendly)~="boolean" then
+      self.menuReason="대상 정보를 확인할 수 없습니다.";return false
     end
+    if not own and player and friendly then unit="target" end
   end
-  if K.ReadPublicAPI(UnitPopup_OpenMenu,which,{unit=unit,ownerFrame=button,
-    fromPlayerFrame=unit=="player",fromTargetFrame=unit=="target"})~="ok" then
-    M:Message("기본 파티 메뉴를 열 수 없습니다.")
+  button:SetAttribute("unit",unit);button:SetAttribute("*type2","togglemenu")
+  self.menuReason=nil;return true
+end
+
+function P:OpenLootSettings()
+  local tools=M.partyTools;local loot=tools and tools.loot
+  if not loot then M:Message("전리품 설정 기능을 사용할 수 없습니다.");return end
+  local grouped,raid=call(IsInGroup),call(IsInRaid)
+  if type(grouped)~="boolean" or type(raid)~="boolean" or raid and not grouped then
+    M:Message("파티 상태를 확인할 수 없습니다.");return
   end
+  local ok,why
+  if grouped and not raid then ok,why=loot:Open(true) else ok,why=loot:Preview() end
+  if not ok and why then M:Message(why) end
 end
 
 function P:Click(button,mouseButton)
   if not self:GetDB().enabled or K.PositionEditor.active or button.positionMoving then return end
-  if mouseButton=="RightButton" then self:OpenPartyMenu(button);return end
+  if mouseButton=="RightButton" then
+    if call(InCombatLockdown)~=false then M:Message("전투 종료 후 우클릭 메뉴를 열어 주세요.")
+    elseif not self.secureMenu then M:Message("이 환경에서 기본 메뉴의 보안 연결을 사용할 수 없습니다.")
+    elseif self.menuReason then M:Message(self.menuReason) end
+    return
+  end
+  if mouseButton=="MiddleButton" then self:OpenLootSettings();return end
   if mouseButton~="LeftButton" or button.altPress or call(IsAltKeyDown)==true or self.leaveRequest then return end
   local mode,channel,category,canInvite=self:ReadMode()
   if mode~=button.mode or channel~=button.channel or canInvite~=button.canInvite then self:Refresh();return end
@@ -193,8 +218,20 @@ function P:Refresh()
     if icons[mode] then button.icon:SetTexture(icons[mode]) end
   end
   button.mode,button.channel,button.canInvite=mode,channel,canInvite
-  if not config.enabled or not mode then K.PositionStore:FinishFrameDrag(button) end
-  button:SetShown(config.enabled and mode~=nil)
+  if (not config.enabled or not mode) and call(InCombatLockdown)==false then K.PositionStore:FinishFrameDrag(button) end
+  -- Metadata/art may refresh in combat; protected geometry/visibility may not.
+  if call(InCombatLockdown)~=false then self.layoutPending=true;return end
+  if self.pendingDragStop then button:StopMovingOrSizing();button.positionMoving=nil;self.pendingDragStop=nil end
+  if button.positionMoving then self.layoutPending=true;return end
+  local size,alpha=self:Appearance();local point=config.position;local previous=self.placement
+  if self.layoutPending or not previous or previous.size~=size or previous.alpha~=alpha
+    or previous.point~=point.point or previous.relativePoint~=point.relativePoint or previous.x~=point.x or previous.y~=point.y then
+    button:SetSize(size*68/70,size);button:SetAlpha(alpha);self:ApplyPosition()
+    self.placement={size=size,alpha=alpha,point=point.point,relativePoint=point.relativePoint,x=point.x,y=point.y}
+  end
+  self.layoutPending=nil
+  local shown=config.enabled and mode~=nil
+  if button:IsShown()~=shown then button:SetShown(shown) end
   if GameTooltip:IsOwned(button) then
     if button:IsShown() then self:Tooltip(button) else GameTooltip:Hide() end
   end
@@ -218,13 +255,15 @@ function P:Tooltip(button)
     GameTooltip:AddLine(action,1,1,1,true)
   end
   if button.channel then GameTooltip:AddLine("Shift+좌클릭 · 작별 인사 후 탈퇴",1,1,1,true) end
-  GameTooltip:AddLine("우클릭 · 선택한 아군 또는 내 파티 메뉴",1,1,1,true)
+  GameTooltip:AddLine(call(InCombatLockdown)==false and "우클릭 · 선택한 아군 또는 내 파티 메뉴" or "우클릭 메뉴 · 전투 종료 후 사용",1,1,1,true)
+  GameTooltip:AddLine("휠 클릭 · 파티: 전리품 설정 / 파티 외: 미리보기",1,1,1,true)
   GameTooltip:AddLine("Alt+드래그 · 위치 이동",1,1,1,true)
   GameTooltip:Show()
 end
 
 function P:ApplyPosition()
-  if self.button then PU.ApplyPoint(self.button,self:GetDB().position) end
+  if call(InCombatLockdown)~=false then self.layoutPending=true;return end
+  if self.button and not self.button.positionMoving then PU.ApplyPoint(self.button,self:GetDB().position) end
 end
 
 function P:ResetPosition()
@@ -244,53 +283,69 @@ function P:AddPositionTarget(list)
   if target then PU:ConfigureResets({target},function(t,point) point(t,function() return self:GetDB().position end,default.position) end) end
 end
 
+function P:EnsureEvents()
+  if self.events then return end
+  local events=CreateFrame("Frame");self.events=events
+  for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","GROUP_ROSTER_UPDATE","GROUP_JOINED","GROUP_LEFT","PARTY_LEADER_CHANGED",
+      "PLAYER_TARGET_CHANGED","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do
+    pcall(events.RegisterEvent,events,event)
+  end
+  events:SetScript("OnEvent",function(_,event,category)
+    local leave=self.leaveRequest
+    if leave and (event=="PLAYER_LEAVING_WORLD" or (event=="GROUP_LEFT" or event=="GROUP_JOINED")
+      and (not K.IsPublicNumber(category) or category==leave.category)) then self.leaveRequest=nil end
+    if event=="PLAYER_REGEN_DISABLED" and self.button and self.button.positionMoving then self.pendingDragStop=true end
+    if not self.button then self:Configure() else self:Refresh() end
+    if not self.updateQueued and C_Timer and type(C_Timer.After)=="function" then
+      self.updateQueued=true
+      C_Timer.After(0,function() self.updateQueued=nil;self:Refresh() end)
+    end
+  end)
+end
+
 function P:Configure()
+  self:EnsureEvents()
   if not self.button then
-    local button=CreateFrame("Button",nil,UIParent)
-    button:SetMovable(true)
-    button:SetClampedToScreen(true)
-    button.icon=button:CreateTexture(nil,"ARTWORK")
-    button.icon:SetAllPoints()
-    button.icon:SetTexCoord(unpack(coords))
-    local highlight=button:CreateTexture(nil,"HIGHLIGHT")
-    highlight:SetAllPoints();highlight:SetColorTexture(1,.82,0,.12)
-    button:RegisterForClicks("LeftButtonUp","RightButtonUp")
-    button:RegisterForDrag("LeftButton")
+    if call(InCombatLockdown)~=false then self.layoutPending=true;return end
+    local supported=type(RegisterStateDriver)=="function"
+    local button=CreateFrame("Button",nil,UIParent,supported and "SecureActionButtonTemplate,SecureHandlerStateTemplate" or nil)
+    self.button=button
+    button:SetMovable(true);button:SetClampedToScreen(true)
+    button.icon=button:CreateTexture(nil,"ARTWORK");button.icon:SetAllPoints();button.icon:SetTexCoord(unpack(coords))
+    local highlight=button:CreateTexture(nil,"HIGHLIGHT");highlight:SetAllPoints();highlight:SetColorTexture(1,.82,0,.12)
+    button:RegisterForClicks("LeftButtonUp","RightButtonUp","MiddleButtonUp");button:RegisterForDrag("LeftButton")
+    if supported then
+      button:SetAttribute("useOnKeyDown",false)
+      button:SetAttribute("_onstate-khqolcombat",[[
+        if newstate == "combat" then self:SetAttribute("*type2",nil) end
+      ]])
+      self.secureMenu=pcall(RegisterStateDriver,button,"khqolcombat","[combat] combat; idle")
+      button:SetScript("PreClick",function(frame,key)
+        if key=="RightButton" and call(InCombatLockdown)==false then P:OpenPartyMenu(frame) end
+      end)
+      -- Keep the template's secure click script intact. This hook owns only
+      -- ordinary addon actions and notices after the native action has run.
+      button:HookScript("OnClick",function(frame,key) P:Click(frame,key) end)
+    else
+      self.secureMenu=false;button:SetScript("OnClick",function(frame,key) P:Click(frame,key) end)
+    end
     button:SetScript("OnMouseDown",function(frame,key) if key=="LeftButton" then frame.altPress=call(IsAltKeyDown)==true end end)
     button:SetScript("OnDragStart",function(frame)
-      if not frame.altPress or K.PositionEditor.active or not self:GetDB().enabled then return end
+      if call(InCombatLockdown)~=false or not frame.altPress or K.PositionEditor.active or not self:GetDB().enabled then return end
       frame.positionMoving=true;frame:StartMoving()
     end)
     button:SetScript("OnDragStop",function(frame)
       if not frame.positionMoving then return end
+      if call(InCombatLockdown)~=false then self.pendingDragStop=true;return end
       frame.positionMoving=nil
       local store=K.PositionStore
       if store:Point(frame,self:GetDB().position) then store:Committed(function() self:ApplyPosition() end)
       else self:ApplyPosition() end
+      self:Refresh()
     end)
-    button:SetScript("OnClick",function(frame,key) self:Click(frame,key) end)
     button:SetScript("OnEnter",function(frame) self:Tooltip(frame) end)
     button:SetScript("OnLeave",function(frame) if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end end)
-    self.button=button
-    local events=CreateFrame("Frame")
-    for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","GROUP_ROSTER_UPDATE","GROUP_JOINED","GROUP_LEFT","PARTY_LEADER_CHANGED",
-        "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do
-      pcall(events.RegisterEvent,events,event)
-    end
-    events:SetScript("OnEvent",function(_,event,category)
-      local leave=self.leaveRequest
-      if leave and (event=="PLAYER_LEAVING_WORLD" or (event=="GROUP_LEFT" or event=="GROUP_JOINED")
-        and (not K.IsPublicNumber(category) or category==leave.category)) then self.leaveRequest=nil end
-      self:Refresh()
-      if not self.updateQueued then
-        self.updateQueued=true
-        C_Timer.After(0,function() self.updateQueued=nil;self:Refresh() end)
-      end
-    end)
   end
-  local size,alpha=self:Appearance()
-  self.button:SetSize(size*68/70,size);self.button:SetAlpha(alpha)
   if not self:GetDB().enabled then self.leaveRequest=nil end
-  self:ApplyPosition()
   self:Refresh()
 end

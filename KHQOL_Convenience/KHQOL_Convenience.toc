@@ -3,7 +3,7 @@
 ## Notes: Requires KHQOL. Install and enable the KHQOL core addon.
 ## Notes-koKR: KHQOL 공통 기반을 반드시 함께 설치하고 활성화하세요.
 ## Author: KHQOL
-## Version: 1.12.2.10
+## Version: 1.12.4.0
 ## Dependencies: KHQOL
 ## IconTexture: Interface\AddOns\KHQOL\Media\kh-qol-minimap-button.tga
 
@@ -39,6 +39,13 @@ Modules/PartyRulesBar.lua
 UI/PartyRulesSettings.lua
 GeneralOptions.lua
 Modules/GeneralConvenience.lua
+Modules/PartyTools.lua
+Modules/PartyLoot.lua
+Modules/WhisperRequests.lua
+Modules/RecruitmentBroadcast.lua
+UI/RecruitmentWindow.lua
+UI/RecruitmentSettings.lua
+UI/RecruitmentKeybind.lua
 Modules/PartyButton.lua
 Modules/BuffThanks.lua
 Modules/ConvenienceItems.lua

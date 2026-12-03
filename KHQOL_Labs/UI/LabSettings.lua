@@ -215,6 +215,7 @@ KHQOL.ConvenienceSettings:RegisterTab("highlight",nil,function(content,y)
     local key,title,caption=entry[1],entry[2],entry[3]
     local function db() return H:GetDB().categories[key] end
     local function categoryEnabled() return gathering() and db().enabled end
+    local function markerEnabled() return categoryEnabled() and db().displayMode~="SPARKLE" end
     local row=CreateFrame("Frame",nil,content)
     row.settingsNoIndex=true
     row.khqolSection="채집 오브젝트 강조"
@@ -226,12 +227,12 @@ KHQOL.ConvenienceSettings:RegisterTab("highlight",nil,function(content,y)
     N:Attach(content,use,title.." 강조 사용",getUse,setUse,gathering)
     local getEffect=function() return db().effect end
     local setEffect=function(v) db().effect=v;changed() end
-    local effect=UI:CreateDropdown(row,150,0,240,KHQOL.ObjectHighlightEffects.options,getEffect,setEffect,categoryEnabled)
-    N:Attach(content,effect,title.." 강조",getEffect,setEffect,categoryEnabled)
+    local effect=UI:CreateDropdown(row,150,0,240,KHQOL.ObjectHighlightEffects.options,getEffect,setEffect,markerEnabled)
+    N:Attach(content,effect,title.." 강조",getEffect,setEffect,markerEnabled)
     local getColor=function() return unpack(db().color) end
     local setColor=function(r,g,b) db().color={r,g,b};changed() end
-    local color=UI:CreateColorPicker(row,"",0,24,getColor,setColor,categoryEnabled)
-    N:Attach(content,color,title.." 색상",getColor,setColor,categoryEnabled)
+    local color=UI:CreateColorPicker(row,"",0,24,getColor,setColor,markerEnabled)
+    N:Attach(content,color,title.." 색상",getColor,setColor,markerEnabled)
     local label=UI:CreateDescription(row,"색상",0,0);label:SetWidth(34)
     row.use,row.effect,row.color,row.colorLabel=use,effect,color,label
     content.gatherRows[key]=row
@@ -247,19 +248,30 @@ KHQOL.ConvenienceSettings:RegisterTab("highlight",nil,function(content,y)
       color:ClearAllPoints();color:SetPoint("TOPLEFT",row,"TOPLEFT",colorX,y);color:SetWidth(90)
       return (narrow and 36 or 0)+math.max(36,effect:GetHeight(),color:GetHeight())+UI.Theme.RowGap
     end)
+    b:Dropdown(title.." 표시 방식",{{value="MARKER",text="기존 강조만"},{value="SPARKLE",text="금빛 반짝임만"},{value="BOTH",text="기존 강조 + 금빛 반짝임"}},
+      function() return db().displayMode end,function(v) db().displayMode=v;changed() end,categoryEnabled)
   end
-  b:Section("공통 설정")
+  b:Section("기존 강조 설정")
   b:Slider("강조 크기",40,240,5,function() return H:GetDB().size end,function(v) H:GetDB().size=v;changed() end,function(v) return v.." px" end,gathering)
   b:Slider("강조 투명도",.1,1,.05,function() return H:GetDB().alpha end,function(v) H:GetDB().alpha=v;changed() end,function(v) return string.format("%.0f%%",v*100) end,gathering)
   b:Slider("강조 X 위치",-200,200,1,function() return H:GetDB().offsetX end,function(v) H:GetDB().offsetX=v;changed() end,function(v) return v.." px" end,gathering)
   b:Slider("강조 Y 위치",-200,100,1,function() return H:GetDB().offsetY end,function(v) H:GetDB().offsetY=v;changed() end,function(v) return v.." px" end,gathering)
   b:Description("X가 커지면 오른쪽, Y가 작아지면 아래로 이동합니다. 기본 위치는 X 0 / Y -60px입니다. 이미지에는 종류별 색상과 공통 크기 설정을 적용하며, 위치 조절은 감지 거리를 바꾸지 않습니다.")
   b:Button("강조 위치 초기화",function() local d=H:GetDB();d.offsetX=0;d.offsetY=-60;changed() end,nil,gathering)
-  b:Checkbox("강조 이미지 반짝임",function() return H:GetDB().blink end,function(v) H:GetDB().blink=v;changed() end,gathering)
+  b:Checkbox("강조 이미지 점멸",function() return H:GetDB().blink end,function(v) H:GetDB().blink=v;changed() end,gathering)
   b:Slider("반짝임 주기",.5,2,.5,function() return H:GetDB().blinkPeriod end,function(v) H:GetDB().blinkPeriod=v;changed() end,
     function(v) return string.format("%.1f초",v) end,function() return gathering() and H:GetDB().blink end,
     "어두워졌다가 다시 밝아지는 한 번의 주기입니다. 강조 투명도를 기준으로 점멸합니다.")
   b:Checkbox("전투 중 강조 표시",function() return H:GetDB().showInCombat end,function(v) H:GetDB().showInCombat=v;changed() end,gathering)
+  b:Section("금빛 반짝임 설정")
+  b:Description("종류별 표시 방식에서 금빛 반짝임만 또는 함께 표시를 선택하세요. 기존 이미지 점멸과 독립적으로 재생하며, 전문기술·전투 표시 조건은 기존 강조와 같습니다.",true)
+  b:Slider("반짝임 크기",.5,3,.1,function() return H:GetDB().sparkleScale end,function(v) H:GetDB().sparkleScale=v;changed() end,function(v) return string.format("%.0f%%",v*100) end,gathering)
+  b:Slider("반짝임 투명도",.1,1,.05,function() return H:GetDB().sparkleAlpha end,function(v) H:GetDB().sparkleAlpha=v;changed() end,function(v) return string.format("%.0f%%",v*100) end,gathering)
+  b:Color("반짝임 색상",function() return unpack(H:GetDB().sparkleColor) end,function(r,g,bv) H:GetDB().sparkleColor={r,g,bv};changed() end,gathering)
+  b:Slider("반짝임 X 위치",-200,200,1,function() return H:GetDB().sparkleOffsetX end,function(v) H:GetDB().sparkleOffsetX=v;changed() end,function(v) return v.." px" end,gathering)
+  b:Slider("반짝임 Y 위치",-240,100,1,function() return H:GetDB().sparkleOffsetY end,function(v) H:GetDB().sparkleOffsetY=v;changed() end,function(v) return v.." px" end,gathering)
+  b:Button("반짝임 위치 초기화",function() local d=H:GetDB();d.sparkleOffsetX=0;d.sparkleOffsetY=-100;changed() end,nil,gathering)
+  b:Description("기본 흰색은 소재 원래의 금빛을 유지합니다. 크기·위치는 이름표 기준의 초기값으로 카메라/배율에 맞춰 조정하세요. 2D 표시이므로 지형 뒤 가림이나 3D 부착을 보장하지 않습니다.")
   b:Section("주의사항")
   b:Description("효과 해제에는 게임 재시작이 필요할 수 있습니다. /reload만으로 완료되지 않을 수 있습니다.",true)
   b:Description("Forever Loot Sparkles와 중복 사용할 수 없습니다. 해당 애드온이 로드되어 있으면 적용·복원을 보류하고 복원 기록을 유지합니다.")

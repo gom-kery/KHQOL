@@ -27,6 +27,8 @@ function KHQOL.modules.generalConvenience:BuildSettings(parent,y,panelKey)
   local prefixSections={{title="말머리",items={prefixes}}}
   local partySections={
     {title="파티 버튼",items={}},
+    {title="전리품 설정",items={}},
+    {title="귓속말 신청 관리",items={}},
     {title="파티 초대",items={
       check("Alt+좌클릭 파티 초대",legacy("chatAltInvite"),legacySet("chatAltInvite"),"채팅 캐릭터 이름을 Alt+좌클릭하여 초대합니다. Forever 이름·성을 지원합니다. /초대진단으로 설정·훅·최근 처리 결과를 확인합니다. /파티요청 전체이름은 전송 전 귓속말 초안을 엽니다."),
     }},
@@ -153,6 +155,11 @@ function KHQOL.modules.generalConvenience:BuildSettings(parent,y,panelKey)
         settings:SetWidth(width);b:Reflow();return settings:GetHeight()
       end
       table.insert(section.measure,settings)
+    elseif section.title=="전리품 설정" or section.title=="귓속말 신청 관리" then
+      local settings=CreateFrame("Frame",nil,section.body);settings.khqolSection=section.title;section.extraSettings=settings
+      local b=UI:CreateBuilder(settings,0);M.partyTools:BuildSettings(b,section.title);b:Flush();section.optionCount=#b.cells
+      section.layoutExtraSettings=function(width) settings:SetWidth(width);b:Reflow();return settings:GetHeight() end
+      table.insert(section.measure,settings)
     elseif section.title=="파티 굴림 규칙" then
       local settings=CreateFrame("Frame",nil,section.body)
       settings.khqolSection=section.title;section.extraSettings=settings
@@ -168,17 +175,45 @@ function KHQOL.modules.generalConvenience:BuildSettings(parent,y,panelKey)
       local use=b:Checkbox("버프 알림",get("enabled"),set("enabled"))
       -- Keep the existing navigation/metric identity while clarifying its role.
       use.text:SetText("버프 감사 알림 사용")
+      b:Description("버프 수신 동작",true)
+      local actionRow=CreateFrame("Frame",nil,buff);actionRow:SetSize(buff:GetWidth(),36);actionRow.radios={}
+      for index,option in ipairs({{value="WHISPER",text="아이콘 클릭"},{value="AUTO_EMOTE",text="자동 감사 표현"}}) do
+        local value=option.value
+        local radio=UI:CreateCheckbox(actionRow,option.text,(index-1)*160,0,function() return M:GetDB().buffThanks.action==value or value=="WHISPER" and M:GetDB().buffThanks.action~="AUTO_EMOTE" end,
+          function() M:GetDB().buffThanks.action=value;M.buffThanks:Configure() end,get("enabled"))
+        actionRow.radios[index]=radio;radio.text:SetWordWrap(false)
+        -- Reuse the common binding/availability/layout with a radio indicator.
+        for _,texture in ipairs({radio:GetNormalTexture(),radio:GetDisabledTexture(),radio:GetCheckedTexture(),radio:GetHighlightTexture(),radio.GetDisabledCheckedTexture and radio:GetDisabledCheckedTexture()}) do
+          if texture then texture:SetAlpha(0) end
+        end
+        local refreshRadio=radio.Refresh
+        radio.Refresh=function()
+          refreshRadio();radio.state:SetText(radio:GetChecked() and "●" or "○")
+          radio.state:SetFont(UI:Font(),20,"");radio.state:SetTextColor(unpack(T.TextPrimary))
+        end
+        radio:Refresh()
+      end
+      b:Block(actionRow,function()
+        local half=actionRow:GetWidth()/2
+        for index,radio in ipairs(actionRow.radios) do
+          radio:ClearAllPoints();radio:SetPoint("TOPLEFT",actionRow,"TOPLEFT",(index-1)*half,0)
+          radio.text:SetWidth(math.max(40,half-T.CheckboxSize-T.CheckboxLabelGap));radio.text:SetWordWrap(false)
+        end
+        return 36
+      end)
+      b:Description("자동 감사 표현은 현재 대상을 유지하며 버프 제공자에게 감사 표현을 요청합니다. 자동 모드에서는 아이콘이 표시되지 않습니다.",true)
+      local function iconEnabled() local cfg=M:GetDB().buffThanks;return cfg.enabled and cfg.action~="AUTO_EMOTE" end
       for _,caption in ipairs(use.uiCaptions or {}) do if caption.region==use.text then caption.text="버프 감사 알림 사용" end end
-      local lock=b:PositionLock("버프 알림 위치 잠금",get("locked"),function(value) M.buffThanks:SetLocked(value) end,get("enabled"),"버프 알림")
+      local lock=b:PositionLock("버프 알림 위치 잠금",get("locked"),function(value) M.buffThanks:SetLocked(value) end,iconEnabled,"버프 알림")
       UI:AttachTooltip(lock,"버프 알림 위치 잠금","잠금을 풀고 설정창을 닫은 뒤 비전투 중에 알림 또는 ‘버프 감사 알림 · 이동’ 예시를 드래그하세요. 이동 후 잠그면 위치를 고정합니다.")
       local message=b:Edit("버프 감사 메시지",function() return M.buffThanks:GetMessage() end,
-        function(value) M.buffThanks:SetMessage(value) end,get("enabled"))
+        function(value) M.buffThanks:SetMessage(value) end,iconEnabled)
       message:SetMaxLetters(1024)
       UI:AttachTooltip(message,"버프 감사 메시지","최대 255바이트. 빈칸은 기본 문구를 사용합니다.")
-      b:Slider("버프 아이콘 크기",32,112,1,get("size"),set("size"),function(v) return v.." px" end,get("enabled"))
+      b:Slider("버프 아이콘 크기",32,112,1,get("size"),set("size"),function(v) return v.." px" end,iconEnabled)
       b:Dropdown("새 알림 표시 방향",{{value="right",text="오른쪽"},{value="left",text="왼쪽"}},
-        get("direction"),set("direction"),get("enabled"))
-      b:Slider("알림 유지 시간",10,30,1,get("duration"),set("duration"),function(v) return v.."초" end,get("enabled"))
+        get("direction"),set("direction"),iconEnabled)
+      b:Slider("알림 유지 시간",10,30,1,get("duration"),set("duration"),function(v) return v.."초" end,iconEnabled)
       b:Flush()
       section.optionCount=#b.cells
       section.layoutExtraSettings=function(width)

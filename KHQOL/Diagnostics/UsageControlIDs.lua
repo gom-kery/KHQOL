@@ -1743,6 +1743,13 @@ C.definitions["setting.convenienceParty.presetBarLock"]={label="프리셋 아이
 C.bindings["convenienceParty||||||파티 굴림 규칙|파티·공격대 밖에서도 프리셋 아이콘 표시"]={id="setting.convenienceParty.presetBarOutside",kind="check"}
 C.definitions["setting.convenienceParty.presetBarOutside"]={label="파티·공격대 밖에서도 프리셋 아이콘 표시",owner="convenienceParty",kind="check",point="KHQOL_Convenience/UI/PartyRulesSettings.lua:BuildSettings"}
 
+-- 1.12.4.0: renamed marker section retains historical control identifiers.
+C.aliases["objectHighlight|강조 X 위치"]={id="setting.objectHighlight.control001",kind="slider"}
+C.aliases["objectHighlight|강조 Y 위치"]={id="setting.objectHighlight.control002",kind="slider"}
+C.aliases["objectHighlight|강조 크기"]={id="setting.objectHighlight.control003",kind="slider"}
+C.aliases["objectHighlight|강조 투명도"]={id="setting.objectHighlight.control004",kind="slider"}
+C.aliases["objectHighlight|전투 중 강조 표시"]={id="setting.objectHighlight.control005",kind="check"}
+
 local addon,K=...
 if addon=="KHQOL_DevTools" then _G.KHQOLDevUsageControlIDs=C elseif type(K)=="table" then K.UsageControlIDs=C end
 return C

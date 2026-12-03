@@ -275,11 +275,28 @@ function Range:PrepareHunterRangeItems()
     for _,id in ipairs(meleeItems) do pcall(request,id) end
   end
 end
+-- Match the maintained Forever-aware range library's target restriction.
+-- Unknown combat/relation is never permission, and a legacy fallback is only
+-- used outside combat. No second API is tried after a modern nil/error.
+function Range:ItemProbeAllowed(unit)
+  if secret(unit) or type(unit)~="string" or protectedCall(UnitExists,unit)~=true then return false end
+  local combat=protectedCall(InCombatLockdown)
+  if combat==nil then return false end
+  local hostile=protectedCall(UnitCanAttack,"player",unit)
+  if combat then return hostile==true and C_Item and type(C_Item.IsItemInRange)=="function" or false end
+  return hostile==true or protectedCall(UnitCanAssist,"player",unit)==true
+end
+function Range:ReadItemRange(id,unit)
+  if not KHQOL.IsPublicNumber(id) or id<=0 or id%1~=0 or not self:ItemProbeAllowed(unit) then return nil end
+  local fn=C_Item and C_Item.IsItemInRange
+  if type(fn)~="function" then fn=IsItemInRange end
+  return protectedCall(fn,id,unit)
+end
 function Range:CheckMeleeItemRange(unit)
+  if not self:ItemProbeAllowed(unit) then return nil,"ITEM_RANGE_RESTRICTED" end
   self:PrepareHunterRangeItems()
   for _,id in ipairs(meleeItems) do
-    local value=protectedCall(C_Item and C_Item.IsItemInRange,id,unit)
-    if value==nil then value=protectedCall(IsItemInRange,id,unit) end
+    local value=self:ReadItemRange(id,unit)
     if value~=nil then return value,nil,"ITEM_5YD:"..id end
   end
   return nil,"NO_MELEE_RANGE_API"
@@ -431,7 +448,7 @@ function Range:DescribeAPI()
   api[#api + 1] = type(IsActionInRange) == "function" and "IsActionInRange: available (not required)" or "IsActionInRange: unavailable"
   api[#api + 1] = (C_ActionBar and type(C_ActionBar.IsActionInRange) == "function") and "C_ActionBar.IsActionInRange: available (optional fallback)" or "C_ActionBar.IsActionInRange: unavailable"
   api[#api + 1] = (C_SpellBook and type(C_SpellBook.IsSpellBookItemInRange)=="function") and "C_SpellBook range: available" or "C_SpellBook range: unavailable"
-  api[#api + 1] = ((C_Item and type(C_Item.IsItemInRange)=="function") or type(IsItemInRange)=="function") and "근접 아이템 판정: 사용 가능" or "근접 아이템 판정: 사용 불가"
+  api[#api + 1] = "아이템 사거리: 대상/전투 제한 확인 · 전투 중 아군/중립 및 불명 값은 조회 생략"
   FR:Print(table.concat(api, " | "))
   if FR.db.displayMode=="distance" then
     local result=FR.distanceState

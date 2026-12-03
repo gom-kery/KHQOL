@@ -29,33 +29,6 @@ end
 function FC:CommitTodoCoordinateChange()
   if self.todoFrame then self:RefreshTodo() else self:RefreshTodoNavigation() end
 end
-function FC:AddTodoCoordinate(mapID,x,y,label)
-  if not self:IsTodoCoordinateEnabled() then return nil,"퀘스트·지도 > 포에버 노트에서 노트 사용을 먼저 켜세요." end
-  if not N.ValidPoint(mapID,x,y) or not self:GetTodoMapInfo(mapID) then return nil,"지역 또는 좌표를 확인할 수 없습니다." end
-  if not N.IsText(label) or #label>512 or label:find("[\r\n]") then return nil,"메모는 줄바꿈 없이 512바이트 이내로 입력하세요." end
-  label=trim(label);if label=="" then label="노트 위치" end
-  local duplicate
-  self:EachTodoTask(function(item)
-    local p=item.waypoint
-    if not duplicate and type(p)=="table" and p.mapID==mapID and N.ValidPoint(p.mapID,p.x,p.y) and
-      decimal(p.x)==decimal(x) and decimal(p.y)==decimal(y) and p.label==label then duplicate=item end
-  end)
-  if duplicate then return duplicate,"duplicate" end
-  -- Only our dedicated checklist is reused. Never convert/overwrite a user's
-  -- text page merely because its title also happens to be '좌표'.
-  local page
-  for _,p in ipairs(self.db.todo.pages or {}) do if p.coordinatePage==true and p.mode=="checklist" then page=p;break end end
-  if not page then
-    page={title="좌표",mode="checklist",coordinatePage=true,individualTasks={},groups={},text=""}
-    self.db.todo.pages[#self.db.todo.pages+1]=page
-  end
-  self:EnsureTodoGroups(page)
-  local item={text="/way #"..mapID.." "..decimal(x).." "..decimal(y).." "..label,done=false,
-    waypoint={mapID=mapID,x=x,y=y,label=label,mapSelector="#"..mapID}}
-  page.individualTasks[#page.individualTasks+1]=item
-  self:CommitTodoCoordinateChange()
-  return item
-end
 function FC:ParseNoteCoordinateCommand(message)
   if not N.IsText(message) or #message>2048 then return nil end
   local command,body=trim(message):match("^(%S+)%s+(.+)$")

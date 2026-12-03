@@ -5,7 +5,7 @@ local L = FC.L
 
 local function Button(parent, text, width, onClick)
   local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  button:SetSize(width, 26); button:SetText(text); button:RegisterForClicks("LeftButtonUp")
+  button:SetSize(width, 26); button:SetText(text); button:RegisterForClicks("LeftButtonUp","RightButtonUp")
   button:GetFontString():SetFont(FC.FONT_PATH, 14, "OUTLINE")
   button:SetWidth(math.max(width or 22, button:GetTextWidth() + 20))
   button:SetScript("OnClick", onClick)
@@ -298,14 +298,14 @@ function FC:CreateTodoMinimapButton()
   if self.todoMinimapButton then self:UpdateTodoMinimapButton(); return end
   local button = CreateFrame("Button", "ForeverNoteMinimapButton", Minimap)
   button:SetSize(32, 32)
-  button:RegisterForClicks("LeftButtonUp")
+  button:RegisterForClicks("LeftButtonUp","RightButtonUp")
   button:RegisterForDrag("LeftButton")
   button:SetMovable(true)
   local icon = button:CreateTexture(nil, "BACKGROUND")
   icon:SetTexture("Interface\\AddOns\\KHQOL_Clock\\Media\\forever-note-minimap-icon.tga")
   icon:SetAllPoints(button)
   button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-  button:SetScript("OnClick", function() FC:ToggleTodo() end)
+  button:SetScript("OnClick", function(_,key) if key=="RightButton" then FC:OpenNoteBatch() else FC:ToggleTodo() end end)
   button:SetScript("OnDragStart", function(self) self.positionMoving=true; self:StartMoving() end)
   button:SetScript("OnDragStop", function(self)
     if not self.positionMoving then return end
@@ -321,6 +321,7 @@ function FC:CreateTodoMinimapButton()
   button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("ForeverNote", 1, 0.82, 0.25)
+    GameTooltip:AddLine("우클릭: 좌표 일괄 등록",1,1,1)
     GameTooltip:AddLine("좌클릭: 노트 열기 / 닫기", 1, 1, 1)
     GameTooltip:Show()
   end)
@@ -379,6 +380,7 @@ function FC:CreateTodo()
   local drag = CreateFrame("Button", nil, f); drag:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6); drag:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6); drag:SetHeight(28); drag:SetFrameLevel(f:GetFrameLevel() + 1); drag:RegisterForClicks("LeftButtonUp")
   f.dragHandle=drag
   drag:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" and not FC:IsTodoWindowLocked() then f.todoDragging=true;f:StartMoving() end end); drag:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then f:StopMovingOrSizing();f.todoDragging=nil; FC:SaveTodoWindow() end end)
+  local batch=Button(f,"좌표 일괄 등록",120,function() FC:OpenNoteBatch() end);batch:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",14,39)
   local heading = f:CreateFontString(nil, "OVERLAY", "GameFontNormal"); heading:SetPoint("LEFT", drag, "LEFT", 5, 0); heading:SetFont(FC.FONT_PATH, 15, "OUTLINE"); heading:SetText("Forever Note")
   f.close = Button(f, "×", 28, function() FC:SaveTodoPage(); FC:SaveTodoWindow(); f:Hide() end); f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -8); f.close:SetFrameLevel(f:GetFrameLevel() + 4); f.close:GetFontString():SetFont(FC.FONT_PATH, 20, "OUTLINE")
   f.favorite = Button(f, "★", 30, function() f.favoriteList:SetShown(not f.favoriteList:IsShown()); FC:RefreshTodoFavorites() end); f.favorite:SetPoint("RIGHT", f.close, "LEFT", -6, 0); f.favorite:SetFrameLevel(f:GetFrameLevel() + 3); f.favorite:GetFontString():SetFont(FC.FONT_PATH, 20, "OUTLINE")
@@ -408,23 +410,33 @@ function FC:CreateTodo()
   f.title:SetScript("OnTextChanged", function(_, userInput) if userInput then FC:SaveTodoPage() end; FC:UpdateTodoPlaceholder() end); f.title:SetScript("OnEnterPressed", function(self) self:ClearFocus() end); f.title:SetScript("OnEditFocusGained", function(self) f.lastEditBox = self; FC:UpdateTodoPlaceholder() end); f.title:SetScript("OnEditFocusLost", function() FC:UpdateTodoPlaceholder() end)
   f.titlePlaceholder = f:CreateFontString(nil, "OVERLAY"); f.titlePlaceholder:SetPoint("LEFT", f.title, "LEFT", 5, 0); f.titlePlaceholder:SetFont(FC.FONT_PATH, 13, ""); f.titlePlaceholder:SetText("타이틀을 입력해주세요"); f.titlePlaceholder:SetTextColor(0.58, 0.58, 0.58, 1)
   f.contentLine = f:CreateTexture(nil, "ARTWORK"); f.contentLine:SetHeight(1); f.contentLine:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -76); f.contentLine:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -76); f.contentLine:SetColorTexture(0.8, 0.65, 0.25, 0.22)
-  f.editorBorder = CreateFrame("Frame", nil, f, "BackdropTemplate"); f.editorBorder:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -82); f.editorBorder:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 36); self.MakeBackdrop(f.editorBorder, 0.72, 0.56, 0.2, 0.82)
+  f.editorBorder = CreateFrame("Frame", nil, f, "BackdropTemplate"); f.editorBorder:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -82); f.editorBorder:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 68); self.MakeBackdrop(f.editorBorder, 0.72, 0.56, 0.2, 0.82)
   f.textScroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate"); f.textScroll:SetPoint("TOPLEFT", f.editorBorder, "TOPLEFT", 6, -34); f.textScroll:SetPoint("BOTTOMRIGHT", f.editorBorder, "BOTTOMRIGHT", -6, 6); f.textScroll:EnableMouse(true)
   f.editor = CreateFrame("EditBox", nil, f.textScroll, "InputBoxTemplate"); f.editor:SetMultiLine(true); f.editor:SetAutoFocus(false); f.editor:SetFont(FC.FONT_PATH, 14, ""); f.editor:SetTextColor(1, 1, 1); f.editor:SetHighlightColor(1, 0.82, 0.15, 0.55); f.editor:SetJustifyH("LEFT"); f.editor:SetJustifyV("TOP"); f.editor:SetHeight(1200); f.editor:SetPoint("TOPLEFT", f.textScroll, "TOPLEFT", 0, 0)
   f.editor:EnableMouse(true); if f.editor.SetMouseClickEnabled then f.editor:SetMouseClickEnabled(true) end; f.editor:EnableKeyboard(true); f.editor:SetTextInsets(4, 4, 3, 3)
   if f.editor.SetBlinkSpeed then f.editor:SetBlinkSpeed(0.5) end
   -- InputBoxTemplate's native cursor is not reliably rendered in this beta's
   -- multi-line scroll child. Mirror the cursor location provided by the client.
-  f.editorCursor = f.editor:CreateTexture(nil, "OVERLAY"); f.editor.fcCursor = f.editorCursor; f.editorCursor:SetColorTexture(1, 1, 1, 1); f.editorCursor:SetWidth(2); f.editorCursor:Hide()
+  f.editorCursor = f.editor:CreateTexture(nil, "OVERLAY", nil, 7); f.editor.fcCursor = f.editorCursor; f.editorCursor:SetColorTexture(1, 1, 1, 1); f.editorCursor:SetSize(2, 14); f.editorCursor:SetPoint("TOPLEFT", f.editor, "TOPLEFT", 4, -3); f.editorCursor:Hide()
   local cursorPulse = f.editorCursor:CreateAnimationGroup(); cursorPulse:SetLooping("REPEAT")
   local cursorFadeOut = cursorPulse:CreateAnimation("Alpha"); cursorFadeOut:SetFromAlpha(1); cursorFadeOut:SetToAlpha(0.15); cursorFadeOut:SetDuration(0.5)
   local cursorFadeIn = cursorPulse:CreateAnimation("Alpha"); cursorFadeIn:SetFromAlpha(0.15); cursorFadeIn:SetToAlpha(1); cursorFadeIn:SetDuration(0.5)
+  cursorFadeOut:SetOrder(1); cursorFadeIn:SetOrder(2)
   f.editorCursorPulse = cursorPulse
+  local cursorValid = true
+  local function updateCursorVisibility()
+    if cursorValid and f.editor:HasFocus() and f.editor:IsVisible() then
+      f.editorCursor:Show()
+      if not cursorPulse:IsPlaying() then cursorPulse:Play() end
+    else
+      cursorPulse:Stop(); f.editorCursor:Hide()
+    end
+  end
   -- Keep the EditBox's native mouse behavior: it handles cursor placement,
   -- text-range selection, and drag-copy correctly.
   -- Hook instead of replacing InputBoxTemplate scripts.  The template owns
   -- native caret placement and mouse text-selection behavior.
-  f.editor:HookScript("OnEditFocusGained", function(self) f.lastEditBox = self; if self.SetBlinkSpeed then self:SetBlinkSpeed(0.5) end; f.editorCursor:Show(); if not f.editorCursorPulse:IsPlaying() then f.editorCursorPulse:Play() end; FC:UpdateTodoPlaceholder() end)
+  f.editor:HookScript("OnEditFocusGained", function(self) f.lastEditBox = self; if self.SetBlinkSpeed then self:SetBlinkSpeed(0.5) end; updateCursorVisibility(); FC:UpdateTodoPlaceholder() end)
   f.editor:HookScript("OnMouseDown", function(self, button)
     if button ~= "LeftButton" then return end
     if not self:HasFocus() then self:SetFocus() end
@@ -447,9 +459,21 @@ function FC:CreateTodo()
     end
     f.dragSelectionStart = nil
   end)
-  f.editor:HookScript("OnEditFocusLost", function() f.editorCursorPulse:Stop(); f.editorCursor:Hide(); FC:UpdateTodoPlaceholder() end)
+  f.editor:HookScript("OnEditFocusLost", function() updateCursorVisibility(); FC:UpdateTodoPlaceholder() end)
+  f.editor:HookScript("OnHide", function(self) self:ClearFocus(); updateCursorVisibility() end)
+  f.editor:HookScript("OnShow", updateCursorVisibility)
+  f.textScroll:HookScript("OnHide", function() f.editor:ClearFocus(); updateCursorVisibility() end)
   f.editor:HookScript("OnCursorChanged", function(_, x, y, width, height)
-    f.editorCursor:ClearAllPoints(); f.editorCursor:SetPoint("TOPLEFT", f.editor, "TOPLEFT", x, -y); f.editorCursor:SetSize(math.max(2, width or 2), math.max(14, height or 14))
+    cursorValid = KHQOL.IsPublicNumber(x) and KHQOL.IsPublicNumber(y) and KHQOL.IsPublicNumber(height) and height > 0
+    if not cursorValid then updateCursorVisibility(); return end
+    -- Like the coordinate batch editor, use the client's signed Y offset directly.
+    f.editorCursor:ClearAllPoints(); f.editorCursor:SetPoint("TOPLEFT", f.editor, "TOPLEFT", x, y); f.editorCursor:SetSize(2, math.max(14, height))
+    updateCursorVisibility()
+    if not f.editor:HasFocus() or not f.editor:IsVisible() then return end
+    local top = math.max(0, -y)
+    local offset, viewport = f.textScroll:GetVerticalScroll(), f.textScroll:GetHeight()
+    if top < offset then f.textScroll:SetVerticalScroll(top)
+    elseif top + height > offset + viewport then f.textScroll:SetVerticalScroll(math.max(0, top + height - viewport)) end
   end)
   f.editor:HookScript("OnTextChanged", function(_, userInput) if userInput then FC:SaveTodoPage() end; FC:UpdateTodoPlaceholder(); FC:UpdateTodoEditorSize() end); f.editor:SetScript("OnEscapePressed", function(self) self:ClearFocus() end); f.editor:SetScript("OnTabPressed", function(self) self:Insert((" "):rep(8)) end); f.textScroll:SetScrollChild(f.editor)
   f.placeholder = f.textScroll:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); f.placeholder:SetPoint("TOPLEFT", f.textScroll, "TOPLEFT", 5, -5); f.placeholder:SetFont(FC.FONT_PATH, 13, ""); f.placeholder:SetText(L.TODO_PLACEHOLDER); f.placeholder:SetTextColor(0.55, 0.55, 0.55)

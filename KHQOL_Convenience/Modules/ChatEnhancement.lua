@@ -14,6 +14,10 @@ end
 local function locked(frame)
   return frame and InCombatLockdown and InCombatLockdown() and public(frame.IsProtected,frame)==true
 end
+local function editable(box)
+  return box and public(box.IsForbidden,box)==false
+    and (public(InCombatLockdown)==false or public(box.IsProtected,box)==false)
+end
 function Chat:IsEnabled()
   return KHQOL.db and KHQOL.db.general and KHQOL.db.general.chatEnhancement==true
 end
@@ -174,7 +178,7 @@ function Chat:PrintInviteDiagnostics()
   local registered,wrapped=0,0
   for frame,record in pairs(self.frames) do
     registered=registered+1
-    if record.inviteWrapper and public(frame.GetScript,frame,"OnHyperlinkClick")==record.inviteWrapper then wrapped=wrapped+1 end
+    if record.inviteHooked then wrapped=wrapped+1 end
   end
   local message="Alt 초대 "..(self:InviteEnabled() and "ON" or "OFF").." · 채팅창 "..registered.." / 적용 훅 "..wrapped
   KHQOL.modules.chatAutomation:Message(message)
@@ -193,33 +197,64 @@ function Chat:InviteSystemMessage(message)
     if ok and message==expected then self.pendingInvite=nil;self:OpenPartyWhisper(pending.name) end
   end
 end
-function Chat:InviteClick(frame,link,button)
+function Chat:InviteName(frame,link,button)
   if not self:InviteEnabled() or button~="LeftButton" or frame.isUninteractable
     or public(IsAltKeyDown)~=true or public(IsControlKeyDown)==true or public(IsShiftKeyDown)==true then return false end
   if type(issecretvalue)=="function" and issecretvalue(link) then return false end
   if type(link)~="string" or #link>512 then return false end
   local name=plainName(link:match("^player:([^:]+)") or link:match("^playerCommunity:([^:]+)"))
-  if not name then return false end
+  return name
+end
+function Chat:InviteClick(frame,link,button)
+  local name=self:InviteName(frame,link,button);if not name then return false end
   self:TryInvite(name)
   return true -- Consume this gesture even when self/permission/cooldown rejects.
+end
+function Chat:BeginInviteGesture(frame,button)
+  local record=self.frames[frame];if not record then return end
+  record.inviteDraft=nil
+  if not self:InviteName(frame,record.hoverLink,button) then return end
+  local util=ChatFrameUtil
+  local box=public(util and util.ChooseBoxForSend or ChatEdit_ChooseBoxForSend,frame)
+  local text=box and public(box.GetText,box)
+  if editable(box) and type(text)=="string" and #text<=8192 then
+    record.inviteDraft={box=box,text=text,kind=public(box.GetChatType,box) or public(box.GetAttribute,box,"chatType"),
+      target=public(box.GetTellTarget,box) or public(box.GetAttribute,box,"tellTarget"),time=public(GetTime),generation=KHQOL.profileGeneration}
+  end
+end
+function Chat:InvitePostClick(frame,link,button)
+  local record=self.frames[frame];if not record then return end
+  local snapshot=record.inviteDraft;record.inviteDraft=nil
+  local name=self:InviteName(frame,link,button);if not name then return end
+  local util=ChatFrameUtil;local box=public(util and util.GetActiveWindow or ChatEdit_GetActiveWindow)
+  local target=box and (public(box.GetTellTarget,box) or public(box.GetAttribute,box,"tellTarget"))
+  local kind=box and (public(box.GetChatType,box) or public(box.GetAttribute,box,"chatType"))
+  local expected=canonical(name)
+  -- Native left-click may open an empty whisper before this safe post-hook.
+  -- Touch only that exact, empty editor; never clear typed text or a protected box.
+  if editable(box) and expected and kind=="WHISPER" and canonical(target)==expected and public(box.GetText,box)=="" then
+    local now=public(GetTime)
+    local restore=snapshot and snapshot.box==box and snapshot.generation==KHQOL.profileGeneration
+      and type(now)=="number" and type(snapshot.time)=="number" and now-snapshot.time<=2
+    if restore and snapshot.text~="" and type(snapshot.kind)=="string" and type(box.SetChatType)=="function" then
+      public(box.SetChatType,box,snapshot.kind)
+      if snapshot.target and type(box.SetTellTarget)=="function" then public(box.SetTellTarget,box,snapshot.target) end
+      public(box.SetText,box,snapshot.text);public(box.UpdateHeader,box)
+    elseif not restore or snapshot.text=="" then
+      if util and type(util.DeactivateChat)=="function" then public(util.DeactivateChat,box) else public(box.ClearFocus,box) end
+    end
+  end
+  self:InviteClick(frame,link,button)
 end
 function Chat:ApplyInviteHandler(frame)
   local record=self.frames[frame];if not record then return end
   if locked(frame) then self.pending=true;return end
   if public(frame.IsForbidden,frame)==true then return end
-  local current=public(frame.GetScript,frame,"OnHyperlinkClick")
-  if self:InviteEnabled() and not record.inviteWrapper and type(current)=="function" then
-    record.inviteOriginal=current
-    record.inviteWrapper=function(owner,link,label,button,...)
-      if Chat:InviteClick(owner,link,button) then return end
-      return current(owner,link,label,button,...)
-    end
-    -- Per-frame pre-dispatch interception avoids the duplicate native whisper
-    -- caused by a post-hook. Never replace SetItemRef or the global mixin.
-    frame:SetScript("OnHyperlinkClick",record.inviteWrapper)
-  elseif not self:InviteEnabled() and record.inviteWrapper and current==record.inviteWrapper then
-    frame:SetScript("OnHyperlinkClick",record.inviteOriginal)
-    record.inviteWrapper=nil;record.inviteOriginal=nil
+  if not record.inviteHooked and self:InviteEnabled() then
+    -- Preserve the native dispatch/security context for right-click menus and
+    -- CopyToClipboard. Never invoke a saved native handler from addon Lua.
+    frame:HookScript("OnHyperlinkClick",function(owner,link,_,button) Chat:InvitePostClick(owner,link,button) end)
+    record.inviteHooked=true
   end
 end
 -- Keep native cursor/IME/Alt behavior. A bounded, per-editbox session mirror
@@ -474,6 +509,8 @@ function Chat:MouseDown(frame,button)
 end
 function Chat:MouseUp(frame,button)
   local r=self.frames[frame]; if not r then return end
+  local draft=r.inviteDraft
+  if draft and C_Timer and C_Timer.After then C_Timer.After(0,function() if r.inviteDraft==draft then r.inviteDraft=nil end end) end
   local x,y=public(GetCursorPosition)
   local valid=button=="LeftButton" and self:IsEnabled() and not frame.isUninteractable and not r.wasLink and not r.hoverLink
     and type(x)=="number" and type(y)=="number" and type(r.downX)=="number" and type(r.downY)=="number"
@@ -544,7 +581,7 @@ function Chat:RegisterFrame(frame)
   self.frames[frame]={mouseClick=click,mouseMotion=motion}
   frame:HookScript("OnHyperlinkEnter",function(_,link) Chat:EnterLink(frame,link) end)
   frame:HookScript("OnHyperlinkLeave",function() Chat:LeaveLink(frame) end)
-  frame:HookScript("OnMouseDown",function(_,button) Chat:MouseDown(frame,button) end)
+  frame:HookScript("OnMouseDown",function(_,button) Chat:BeginInviteGesture(frame,button);Chat:MouseDown(frame,button) end)
   frame:HookScript("OnMouseUp",function(_,button) Chat:MouseUp(frame,button) end)
   frame:HookScript("OnHide",function() Chat:LeaveLink(frame) end)
   -- Hooking mouse scripts may auto-enable input. Restore motion immediately;

@@ -151,7 +151,7 @@ function R:BuildScreens()
         local source=self.modules[key]
         local legacySection
         for _,oldPage in ipairs(self.legacyPages) do if source and oldPage[1]==source.group then legacySection=oldPage[2] end end
-        group.items[#group.items+1]={key,key=="partyFrames" and "파티·공격대 프레임" or key=="generalConvenience" and "가방·아이템 등 공유 설정" or view.title,route=key,navigationOnly=view.hideToggle or view.toggle~=nil,
+        group.items[#group.items+1]={key,key=="partyFrames" and "파티·공격대 프레임" or key=="generalConvenience" and "가방·아이템 등 공유 설정" or view.title,route=key,navigationOnly=view.hideToggle,customToggle=view.toggle,
           logicalTitle=key=="generalConvenience" and "일반 편의 · 공통" or source and source.title,
           logicalSection=legacySection}
       end
@@ -161,6 +161,39 @@ function R:BuildScreens()
         {"chatEnhancement","대화창 편의",true,route="communication",logicalTitle="기본 대화창 편의",logicalSection="편의 기능"},
         {"autoSellJunk","잡템 자동 판매",true,route="merchant",logicalSection="편의 기능"},
         {"autoRepair","자동 수리",true,route="merchant",logicalSection="편의 기능"}}) do group.items[#group.items+1]=item end
+    end
+    if p[1]=="social" and K.modules.generalConvenience then
+      local m=K.modules.generalConvenience
+      local function addFeature(key,title,getter,setter,section)
+        group.items[#group.items+1]={key,title,route="convenienceParty",customToggle={get=getter,set=setter},section=section}
+      end
+      addFeature("partyLoot","던전 전리품 설정",function() return m.partyTools:DB().lootPrompt end,function(v) m.partyTools:DB().lootPrompt=v;m.partyTools.loot:Configure() end,"전리품 설정")
+      addFeature("partyRecruitment","귓속말 신청 관리",function() return m.partyTools:DB().whisperEnabled end,function(v) m.partyTools:DB().whisperEnabled=v;m.partyTools.whispers:Configure() end,"귓속말 신청 관리")
+      addFeature("partyButton","파티 버튼",function() return m.partyControl:GetDB().enabled end,function(v) m.partyControl:GetDB().enabled=v;m.partyControl:Configure() end,"파티 버튼")
+      -- Shared convenience has no master OFF. Its independent persisted switches
+      -- need real toggles rather than the single navigation-only module shortcut.
+      for _,spec in ipairs({{"merchantExpanded","상인 판매목록 확장","merchant"},{"knownItems","이미 습득한 아이템 표시","bags"},
+        {"equipmentLevels","착용 아이템 레벨 표시","bags"},{"questRewardBestPrice","퀘스트 보상 최고 판매가 표시","bags"},
+        {"declineDuel","결투 요청 자동 거절","decline"}}) do
+        local key,title,route=unpack(spec)
+        group.items[#group.items+1]={key,title,route=route,customToggle={get=function() return m:GetDB()[key] end,set=function(v) m:GetDB()[key]=v;m:ApplySettings() end}}
+      end
+      group.items[#group.items+1]={"buffThanks","버프 감사 알림",route="communication",section="버프 알림",customToggle={
+        get=function() return m:GetDB().buffThanks.enabled end,set=function(v) m:GetDB().buffThanks.enabled=v;m.buffThanks:Configure() end}}
+      for _,spec in ipairs({{"chatPrefixes","말머리 사용","chat"},{"declinePartyInvites","파티 초대 자동 거절","decline"},{"declineGuildInvites","길드 초대 자동 거절","decline"},
+        {"chatAltInvite","Alt+좌클릭 파티 초대","party"},{"chatAutoGreeting","파티 자동 인사","party"}}) do
+        group.items[#group.items+1]={spec[1],spec[2],true,route=spec[3]}
+      end
+    end
+    if p[1]=="settings" then
+      for tab,meta in pairs(self.groups.labs or {}) do
+        local key=meta.key or meta.owner
+        if key and not seen[key] and K.ModuleRegistry.entries[key] then
+          seen[key]=true
+          group.items[#group.items+1]={key,meta.title,route=key,tab=tab,navigationOnly=meta.hideToggle==true or meta.navigationOnly==true}
+        end
+      end
+      table.sort(group.items,function(a,b) return a[1]<b[1] end)
     end
     if #group.items>0 then self.moduleGroups[#self.moduleGroups+1]=group end
   end

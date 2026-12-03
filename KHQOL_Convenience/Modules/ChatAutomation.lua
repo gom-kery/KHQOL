@@ -159,12 +159,10 @@ function A:PrepareMessage(value,channel)
 end
 function A:PreSend(box)
   if not (K.db and K.db.general and K.db.general.chatPrefixes==true) or not box then return end
-  -- Keep combat Enter on Blizzard's original text path. An addon SetText in
-  -- the pre-send callback can taint the payload passed to the restricted API.
-  -- Never replace a native send with a timer or a combat-end retry.
+  -- Blizzard's documented pre-send notification permits final text edits.
+  -- Combat alone is not chat messaging lockdown. Keep the native send path
+  -- and skip edits only when chat restrictions/public data prevent them.
   if call(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)~=false then return end
-  local combat=call(InCombatLockdown)
-  if combat~=false then return end
   if call(box.IsForbidden,box)~=false then return end
   local channel=call(box.GetChatType,box) or call(box.GetAttribute,box,"chatType")
   if not text(channel) or not supported[channel] then return end
@@ -348,7 +346,7 @@ function A:PrintDiagnostics()
   local combat=call(InCombatLockdown)
   local restricted=call(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)
   self:Message("KHQOL "..K.VERSION.." · 전투="..state(combat).." · 채팅 API 제한="..state(restricted))
-  self:Message("말머리="..state(self:GetDB().chatPrefixes).." · 전투 중 입력문 수정=OFF · 전투 종료 재전송=없음")
+  self:Message("말머리="..state(self:GetDB().chatPrefixes).." · 입력문 수정=채팅 제한 해제 시 · 전투 종료 재전송=없음")
   local chat=K.modules.chatEnhancement
   self:Message("대화창 편의="..state(chat and chat:IsEnabled()).." · 일반 Enter 전송은 기본 UI가 처리합니다.")
   if restricted==true then self:Message("클라이언트 채팅 제한이 확인되었습니다. 애드온에서 즉시 전송을 보장할 수 없습니다.") end

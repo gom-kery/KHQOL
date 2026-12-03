@@ -1,5 +1,5 @@
 -- Static, reviewed identifiers only. Translated labels locate controls; they never form IDs.
-local U={VERSION="0.1",DEV_VERSION="0.4.1",SCHEMA=1,CATALOG_REVISION=13,catalog={},bindings={}}
+local U={VERSION="0.1",DEV_VERSION="0.4.2",SCHEMA=1,CATALOG_REVISION=13,catalog={},bindings={}}
 _G.KHQOLDevUsage=U
 U.managedAddons={KHQOL=true,KHQOL_Campfire=true,KHQOL_Clock=true,KHQOL_CombatStatus=true,KHQOL_Convenience=true,
   KHQOL_CursorTrail=true,KHQOL_EnvironmentTimer=true,KHQOL_ExperienceBar=true,KHQOL_Labs=true,KHQOL_Map=true,

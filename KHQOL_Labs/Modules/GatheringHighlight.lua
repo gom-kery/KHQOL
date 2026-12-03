@@ -4,13 +4,15 @@ local G={unit="softinteract",cursorIDs={}}
 H.gathering=G
 local call,public=K.PublicCall,K.IsPublicValue
 local defaults={questSparkles=true,gatherEnabled=false,size=100,alpha=.8,offsetX=0,offsetY=-60,showInCombat=false,blink=false,blinkPeriod=1,
-  categories={herb={enabled=true,effect="imageCross",color={.55,1,.65}},ore={enabled=true,effect="imageCross",color={1,.75,.25}},chest={enabled=true,effect="imageCross",color={.4,.8,1}}}}
+  sparkleScale=1,sparkleAlpha=1,sparkleColor={1,1,1},sparkleOffsetX=0,sparkleOffsetY=-100,
+  categories={herb={enabled=true,effect="imageCross",displayMode="BOTH",color={.55,1,.65}},ore={enabled=true,effect="imageCross",displayMode="BOTH",color={1,.75,.25}},chest={enabled=true,effect="imageCross",displayMode="MARKER",color={.4,.8,1}}}}
 H.defaults=defaults
 function H:GetDB()
   K.db.modules.objectHighlight=K.MergeDefaults(K.db.modules.objectHighlight or {},defaults,"tables")
   local db=K.db.modules.objectHighlight
   db.questSparkles=true
   for _,category in pairs(db.categories) do
+    if type(category)=="table" and category.displayMode~="MARKER" and category.displayMode~="SPARKLE" and category.displayMode~="BOTH" then category.displayMode="MARKER" end
     if type(category)=="table" and category.effect=="imageSwirl" then category.effect="imageDownArrow" end
     if type(category)=="table" and not K.ObjectHighlightEffects.imageStyles[category.effect] then category.effect="imageCross" end
   end
@@ -19,6 +21,8 @@ function H:GetDB()
   db.blinkPeriod=math.max(.5,math.min(2,math.floor(period*2+.5)/2))
   db.offsetX=math.max(-200,math.min(200,K.IsPublicNumber(db.offsetX) and db.offsetX or defaults.offsetX))
   db.offsetY=math.max(-200,math.min(100,K.IsPublicNumber(db.offsetY) and db.offsetY or defaults.offsetY))
+  db.sparkleOffsetX=math.max(-200,math.min(200,K.IsPublicNumber(db.sparkleOffsetX) and db.sparkleOffsetX or defaults.sparkleOffsetX))
+  db.sparkleOffsetY=math.max(-240,math.min(100,K.IsPublicNumber(db.sparkleOffsetY) and db.sparkleOffsetY or defaults.sparkleOffsetY))
   return db
 end
 local cursors={GatherHerbs="herb",Mine="ore",LootAll="loot",Pickup="generic",PickLock="generic",Interact="generic",GamepadInteract="generic",
@@ -26,6 +30,29 @@ local cursors={GatherHerbs="herb",Mine="ore",LootAll="loot",Pickup="generic",Pic
   Mail="service",Speak="service",Buy="service",Trainer="service",Taxi="service",Innkeeper="service",Repair="service",Stablemaster="service",Fishing="bobber"}
 local function number(v) return K.IsPublicNumber(v) end
 local function text(v) return public(v) and type(v)=="string" end
+function G:RefreshProfessions()
+  self.professions={}
+  for kind,id in pairs({herb=182,ore=186}) do
+    local info=call(C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID,id)
+    local sid,header,rank=call(function() return info.skillID,info.isHeader,info.rank end)
+    if sid==id and header==false and number(rank) then self.professions[kind]=rank>0 end
+  end
+  local status,a,b=K.ReadPublicAPI(GetProfessions)
+  if status~="ok" then return end
+  local found={herb=false,ore=false};local complete=true
+  for _,index in pairs({a,b}) do
+    if not number(index) or index<1 or index%1~=0 then complete=false
+    else
+      local result,_,_,rank,_,_,_,id=K.ReadPublicAPI(GetProfessionInfo,index)
+      if result~="ok" or not number(rank) or not number(id) then complete=false
+      elseif rank>0 and id==182 then found.herb=true
+      elseif rank>0 and id==186 then found.ore=true end
+    end
+  end
+  for _,kind in ipairs({"herb","ore"}) do
+    if self.professions[kind]==nil and (complete or found[kind]) then self.professions[kind]=found[kind] end
+  end
+end
 function G:Notify()
   local status=self:GetStatus()
   if status==self.lastStatus then return end
@@ -148,7 +175,11 @@ function G:ReadState(blocked)
   return "ready",1
 end
 function G:Hide()
-  if self.frame then K.ObjectHighlightEffects:Stop(self.frame);self.frame:Hide();self.frame:ClearAllPoints() end
+  if self.frame then
+    K.ObjectHighlightEffects:Stop(self.frame.markerLayer or self.frame)
+    if K.GatheringSparkle then K.GatheringSparkle:Stop(self.frame.particleLayer) end
+    self.frame:Hide();self.frame:ClearAllPoints()
+  end
   self.plate=nil;self.kind=nil;self.interaction=nil
 end
 function G:ResolveTarget(guid)
@@ -167,7 +198,11 @@ function G:Present(plate,kind,blocked)
     self.frame=CreateFrame("Frame",nil,UIParent);self.frame:EnableMouse(false)
     if type(self.frame.CreateLine)~="function" then self.frame:Hide();self.stage="render";self.status="효과 Line API 미지원";return end
     self.frame:SetSize(1,1)
-    self.frame:SetScript("OnHide",function(f) K.ObjectHighlightEffects:Stop(f) end)
+    self.frame:SetScript("OnHide",function(f)
+      K.ObjectHighlightEffects:Stop(f.markerLayer or f)
+      if K.GatheringSparkle then K.GatheringSparkle:Stop(f.particleLayer) end
+    end)
+    self.frame.markerLayer=CreateFrame("Frame",nil,self.frame);self.frame.markerLayer:SetSize(1,1);self.frame.markerLayer:EnableMouse(false)
   end
   local db=H:GetDB();local config=db.categories[kind]
   local state,scale=self:ReadState(blocked)
@@ -176,9 +211,18 @@ function G:Present(plate,kind,blocked)
   local size=tonumber(db.size) or 100;size=math.max(40,math.min(240,size))
   local alpha=tonumber(db.alpha) or .8;alpha=math.max(.1,math.min(1,alpha))*scale
   local ok,shown=pcall(function()
-    if self.plate and self.plate~=plate then K.ObjectHighlightEffects:Stop(self.frame) end
-    self.frame:ClearAllPoints();self.frame:SetPoint("CENTER",plate,"CENTER",db.offsetX,db.offsetY)
-    return K.ObjectHighlightEffects:Render(self.frame,config.effect,size,color,alpha,db.blink,db.blinkPeriod)
+    local mode=config.displayMode or "MARKER";local marker=self.frame.markerLayer
+    self.frame:ClearAllPoints();self.frame:SetPoint("CENTER",plate,"CENTER",0,0);self.frame:Show()
+    if mode~="SPARKLE" then
+      marker:ClearAllPoints();marker:SetPoint("CENTER",plate,"CENTER",db.offsetX,db.offsetY);marker:Show()
+      if not K.ObjectHighlightEffects:Render(marker,config.effect,size,color,alpha,db.blink,db.blinkPeriod) then return false end
+    else K.ObjectHighlightEffects:Stop(marker);marker:Hide() end
+    if mode=="SPARKLE" or mode=="BOTH" then
+      if not K.GatheringSparkle then return false end
+      return K.GatheringSparkle:Render(self.frame,self.presentedGUID,plate,db,scale)
+    end
+    if K.GatheringSparkle then K.GatheringSparkle:Stop(self.frame.particleLayer) end
+    return true
   end)
   if not ok or shown~=true then
     self:Hide();self.stage="render";self.status="효과 API 호출 실패 또는 미지원 효과 설정"
@@ -221,9 +265,12 @@ function G:Tick()
   end
   local config=kind and db.categories[kind]
   if not config then self:Hide();self.stage="classification";self.status=reason or "분류 근거 부족";self:Notify();return end
+  if kind~="chest" and (not self.professions or self.professions[kind]~=true) then
+    self:Hide();self.stage="profession";self.status="해당 채집 전문기술 보유가 확인되지 않음";self:Notify();return
+  end
   if not config.enabled then self:Hide();self.stage="category";self.status="해당 종류의 강조 설정 OFF: "..kind;self:Notify();return end
   local plate,why=self:ResolveTarget(guid)
-  if self.presentedGUID and self.presentedGUID~=guid and self.frame then K.ObjectHighlightEffects:Stop(self.frame) end
+  if self.presentedGUID and self.presentedGUID~=guid then self:Hide() end
   self.presentedGUID=guid
   if not plate then self:Hide();self.stage="nameplate";self.status=(reason or "분류됨").." · "..(why or "이름표 확인 실패")
   elseif not self:Present(plate,kind,blocked) then self:Notify();return
@@ -231,7 +278,7 @@ function G:Tick()
   self:Notify()
 end
 function G:StopTracking()
-  self.active=false;self.cache=nil;self.alias=nil
+  self.active=false;self.cache=nil;self.alias=nil;self.professions=nil
   self.stage="stopped"
   if self.ticker then self.ticker:Cancel();self.ticker=nil end
   if self.events then self.events:UnregisterAllEvents() end
@@ -245,11 +292,13 @@ function G:Sync()
     J:Restore();self.stage="settings";self.status="모듈/실험실/채집 사용/종류 설정 중 하나가 OFF";self:Notify();return
   end
   if not self:Supported() then J:Restore();self.stage="api";self.status="필수 Soft Target/퀘스트/Line/타이머 API 미지원";self:Notify();return end
+  self:RefreshProfessions()
   if not J:Acquire(self) then self.stage="cvar";self.status=J.status;self:Notify();return end
   self.active=true
   if not self.events then
     self.events=CreateFrame("Frame")
     self.events:SetScript("OnEvent",function(_,event,unit)
+      if event=="SKILL_LINES_CHANGED" or event=="SPELLS_CHANGED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_ENABLED" then G:RefreshProfessions() end
       if event=="LOOT_OPENED" then G:LearnContainer()
       elseif event=="PLAYER_LEAVING_WORLD" then G.alias=nil;G:Hide();if G.ticker then G.ticker:Cancel();G.ticker=nil end;return
       elseif event=="NAME_PLATE_UNIT_ADDED" then
@@ -262,7 +311,7 @@ function G:Sync()
     end)
   end
   for _,event in ipairs({"PLAYER_SOFT_INTERACT_CHANGED","WORLD_CURSOR_TOOLTIP_UPDATE","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED",
-    "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","QUEST_LOG_UPDATE","LOOT_OPENED"}) do
+    "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","QUEST_LOG_UPDATE","LOOT_OPENED","SKILL_LINES_CHANGED","SPELLS_CHANGED"}) do
     local ok=pcall(self.events.RegisterEvent,self.events,event)
     if not ok and event=="PLAYER_SOFT_INTERACT_CHANGED" then
       self:StopTracking();J:Restore();self.status="필수 Soft Target 변경 이벤트 미지원";self:Notify();return

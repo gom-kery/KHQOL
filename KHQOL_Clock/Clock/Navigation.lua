@@ -80,6 +80,7 @@ local function coordinatePair(body)
 end
 function FC:ParseTodoWaypoint(text,numericMapFirst)
   if not N.IsText(text) or #text>2048 then return nil end
+  text=text:gsub("^%s*/nt%s+[wW][aA][yY]%s+","/way ")
   local body=text:match("^%s*/way%s+(.-)%s*$")
   local explicitWay=body~=nil
   local legacyLabel,legacyX,legacyY

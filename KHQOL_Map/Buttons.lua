@@ -53,7 +53,7 @@ function B:RefreshVisibility()
     local drawer=toggle and self.open and self.lastLayout and self:BankAllows(self.drawer)
     -- In combat only hide these addon-owned roots. Their children then lose
     -- mouse and wheel input too, without moving or releasing any captured icon.
-    local safe=layers:OutsideCombat()
+    local safe=layers:OutsideCombat() or (A:Accessible(self.drawer,false) and A:Accessible(self.toggle,false))
     self.settingVisibility=true
     if A:Accessible(self.drawer,false) and (safe or not drawer) then self.drawer:SetShown(not not drawer) end
     if A:Accessible(self.toggle,false) and (safe or not toggle) then
@@ -124,7 +124,7 @@ function B:Initialize()
             return
         end
         self.open = not self.open
-        A:Request(true)
+        if InCombatLockdown() then self:RefreshVisibility() else A:Request(true) end
     end)
     toggle:SetScript("OnEnter", function(frame)
         GameTooltip:SetOwner(frame, "ANCHOR_LEFT"); GameTooltip:SetText("미니맵 버튼 보관함")
@@ -352,6 +352,7 @@ end
 function B:Check(r)
     local f = r.frame
     if not A:Accessible(f, false) then return "보호·접근 제한 버튼" end
+    if read(function() return f.khqolDirectMinimap end)==true then return "직접 표시 전용 버튼" end
     for _, name in ipairs({"GetObjectType", "GetWidth", "GetHeight", "GetScale", "GetParent", "GetNumPoints", "GetPoint",
         "GetScript", "SetScript", "SetParent", "SetPoint", "ClearAllPoints", "GetFrameLevel", "GetFrameStrata", "HookScript",
         "HasFixedFrameLevel","HasFixedFrameStrata","SetFixedFrameLevel","SetFixedFrameStrata"}) do

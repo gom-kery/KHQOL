@@ -44,7 +44,8 @@ CFA.dismissedForCurrentCampfire = false
 local defaults = {
     version = 1,
     debug = false,
-    rediscoveryDelay = 30,
+    rediscoveryDelay = 600,
+    gainSound = true,
     position = { point = "CENTER", x = 0, y = 80 },
     iconSize = 100,
     fontSize = 50,
@@ -284,10 +285,15 @@ end
 function CFA:CancelRediscovery()
     if self.rediscoveryTimer then self.rediscoveryTimer:Cancel(); self.rediscoveryTimer=nil end
 end
+function CFA:GetRediscoveryDelay()
+    local n=self.db and self.db.rediscoveryDelay
+    if not KHQOL.IsPublicNumber(n) then return 600 end
+    return math.max(300,math.min(1800,math.floor(n/300+.5)*300))
+end
 function CFA:ScheduleRediscovery()
     self:CancelRediscovery()
     local now=GetTime()
-    local delay=math.max(0,math.min(300,tonumber(self.db.rediscoveryDelay) or 30))
+    local delay=self:GetRediscoveryDelay()
     self.rediscoveryUntil=(self.benefitAcquiredAt or now)+math.max(3,delay)
     if self.rediscoveryUntil>now then
         self.rediscoveryTimer=C_Timer.NewTimer(self.rediscoveryUntil-now,function()
@@ -320,6 +326,8 @@ function CFA:ProcessAuras(reason)
     local nearby,nearbyStatus = self:HasPlayerAura(self.SPELLS.NEARBY_CAMPFIRE)
     local restAura,restStatus = self:GetPlayerAura(self.SPELLS.REST_PROCESS)
     local benefit,benefitStatus = self:HasAnyCampBenefit()
+    if reason=="initial" or reason=="test" then KHQOL.BuffGainSound:Reset("campfire") end
+    KHQOL.BuffGainSound:Observe("campfire","benefit",{state=benefitStatus=="present" and "ACTIVE" or benefitStatus=="absent" and "MISSING" or "UNKNOWN",expirationTime=benefit and benefit.expirationTime},self.db.gainSound==true and reason~="test")
     local function known(status) return status=="present" or status=="absent" end
     if not known(nearbyStatus) or not known(restStatus) or not known(benefitStatus) then
         return -- Retain last known state; uncertainty is not an aura removal.

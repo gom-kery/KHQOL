@@ -4,6 +4,16 @@ local UI,T=K.UI,K.UI.Theme
 local fallbackColors={{.62,.62,.62},{1,1,1},{.12,1,0},{0,.44,.87},{.64,.21,.93}}
 
 
+-- Shared by the trash quality choices and the loot settings text.
+function M:BagTrashQualityColor(quality)
+  if not K.IsPublicNumber(quality) or quality%1~=0 or quality<0 or quality>4 then return 1,1,1 end
+  local r,g,b=K.PublicCall(C_Item and C_Item.GetItemQualityColor,quality)
+  local function valid(v) return K.IsPublicNumber(v) and v>=0 and v<=1 end
+  if not valid(r) or not valid(g) or not valid(b) then return unpack(fallbackColors[quality+1]) end
+  return r,g,b
+end
+
+
 local function put(frame,region,x,y)
   region:ClearAllPoints();region:SetPoint("TOPLEFT",frame,"TOPLEFT",x,y)
 end
@@ -38,10 +48,7 @@ function M:BuildBagTrashSettings(frame)
     local key,title=quality[1],quality[2]
     local check=UI:CreateCheckbox(frame,title,0,0,function() return db().qualities[key] end,
       function(v) db().qualities[key]=v end)
-    local r,g,b=K.PublicCall(C_Item and C_Item.GetItemQualityColor,i-1)
-    if not K.IsPublicNumber(r) or not K.IsPublicNumber(g) or not K.IsPublicNumber(b) then
-      r,g,b=unpack(fallbackColors[i])
-    end
+    local r,g,b=self:BagTrashQualityColor(i-1)
     check.text:SetTextColor(r,g,b)
     qualityChecks[i]=check
   end

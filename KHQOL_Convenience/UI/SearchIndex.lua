@@ -45,3 +45,7 @@ for section,titles in pairs({
 }) do
   for _,title in ipairs(titles) do N:Register({module="professions",section=section},title) end
 end
+
+for _,title in ipairs({"던전 입장 시 전리품 설정 표시","전리품 설정 열기","귓속말 신청 관리","귓속말 신청 관리 열기"}) do
+  N:Register({module="convenienceParty",section=title:find("전리품") and "전리품 설정" or "귓속말 신청 관리"},title,"전리품 분배 품질 귓말 수집 신청 초대")
+end
