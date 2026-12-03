@@ -1,4 +1,4 @@
--- KHQOL DevTools v0.4.0. Standalone tools; optional Usage observation owns no KHQOL settings.
+-- KHQOL DevTools v0.4.2. Standalone tools; optional Usage observation owns no KHQOL settings.
 local addonName = ...
 local DevTools = CreateFrame("Frame")
 _G.KHQOL_DevTools = DevTools
@@ -355,6 +355,9 @@ DevTools.CaptureFrame = function(self)
 end
 
 setTab = function(tab)
+  if tab == "Performance" and not main.performancePanel and DevTools.BuildPerformancePanel then
+    DevTools:BuildPerformancePanel(main,createButton,createScrollText,showCopy,styleSurface)
+  end
   if tab == "Usage" and not main.usagePanel and DevTools.BuildUsagePanel then
     DevTools:BuildUsagePanel(main,createButton,createScrollText,showCopy,setTab,styleSurface)
   end
@@ -363,10 +366,12 @@ setTab = function(tab)
   main.framesPanel:SetShown(tab == "Frames")
   main.positionPanel:SetShown(tab == "Position")
   if main.usagePanel then main.usagePanel:SetShown(tab == "Usage") end
+  if main.performancePanel then main.performancePanel:SetShown(tab == "Performance") end
   main.consoleTab:SetEnabled(tab ~= "Console")
   main.framesTab:SetEnabled(tab ~= "Frames")
   main.positionTab:SetEnabled(tab ~= "Position")
   if main.usageTab then main.usageTab:SetEnabled(tab ~= "Usage") end
+  if main.performanceTab then main.performanceTab:SetEnabled(tab ~= "Performance") end
   updateTracking()
   if tab == "Console" then refreshConsole() elseif tab == "Frames" then refreshFrames() elseif tab == "Position" then refreshPosition() end
 end
@@ -383,7 +388,7 @@ local function buildUI()
   main:SetScript("OnHide", function() updateTracking(); setPositionSampling(false) end)
   main.title = main:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   main.title:SetPoint("LEFT", main.TitleBg, "LEFT", 5, 0)
-  main.title:SetText("KHQOL DevTools v0.4.0")
+  main.title:SetText("KHQOL DevTools v0.4.2")
   main.title:SetTextColor(114/255, 173/255, 165/255, 1)
   main:Hide()
 
@@ -481,6 +486,10 @@ local function buildUI()
     main.usageTab=createButton(main,"Usage",100,24,function() setTab("Usage") end)
     main.usageTab:SetPoint("LEFT",main.positionTab,"RIGHT",4,0)
   end
+  if DevTools.BuildPerformancePanel then
+    main.performanceTab=createButton(main,"Performance",110,24,function() setTab("Performance") end)
+    main.performanceTab:SetPoint("LEFT",main.usageTab or main.positionTab,"RIGHT",4,0)
+  end
   DevTools.main=main
   setTab("Console")
 end
@@ -489,6 +498,10 @@ SLASH_KHQOLDEVTOOLS1 = "/khqoldev"
 SLASH_KHQOLDEVTOOLS2 = "/devtools"
 SlashCmdList.KHQOLDEVTOOLS = function(msg)
   msg = (msg or ""):lower()
+  if msg:match("^perf%s") and DevTools.Performance then
+    if DevTools.Performance:Command(msg,showCopy) then return end
+  end
+  if msg == "perf" or msg == "performance" then main:Show();setTab("Performance");return end
   if msg == "capture" then DevTools:CaptureFrame(); return end
   if msg == "frames" then main:Show(); setTab("Frames"); return end
   if msg == "console" then main:Show(); setTab("Console"); return end

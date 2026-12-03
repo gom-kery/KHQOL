@@ -272,7 +272,16 @@ function FBR:ShowAlerts(alerts)
             self:MissingGlow(frame,alert)
             self.Food:Render(frame,alert)
             frame.glowFrame:SetShown(expiring)
-            frame.time:SetText(alert.state == "EXPIRING" and tostring(math.max(1, math.floor(alert.remaining or 0))) or "")
+            local cooldown=alert.cooldown
+            if not frame.timeFont then frame.timeFont={frame.time:GetFont()} end
+            if cooldown then
+                frame.time:SetFont(KHQOL.UI:Font(),math.max(9,math.floor(size/3.5)),"OUTLINE")
+                local seconds=math.max(1,math.ceil(cooldown.remaining))
+                frame.time:SetText(string.format("%d:%02d",math.floor(seconds/60),seconds%60))
+            else
+                if frame.timeFont[1] then frame.time:SetFont(unpack(frame.timeFont)) end
+                frame.time:SetText(alert.state == "EXPIRING" and tostring(math.max(1, math.floor(alert.remaining or 0))) or "")
+            end
             frame:Show()
             self:SyncAlertAction(index,alert,cx and cx+x,cy and cy+y,size,combat)
             if expiring and not frame.glow:IsPlaying() then frame.glow:Play()

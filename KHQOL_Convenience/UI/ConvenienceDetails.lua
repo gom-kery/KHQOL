@@ -31,6 +31,7 @@ function KHQOL.modules.generalConvenience:BuildSettings(parent,y,panelKey)
       check("Alt+좌클릭 파티 초대",legacy("chatAltInvite"),legacySet("chatAltInvite"),"채팅 캐릭터 이름을 Alt+좌클릭하여 초대합니다. Forever 이름·성을 지원합니다. /초대진단으로 설정·훅·최근 처리 결과를 확인합니다. /파티요청 전체이름은 전송 전 귓속말 초안을 엽니다."),
     }},
     {title="파티 자동 인사",items={greeting}},
+    {title="파티 굴림 규칙",items={}},
   }
   local commonSections={
     {title="기본 설정",items={check("기본 대화창 편의",legacy("chatEnhancement"),legacySet("chatEnhancement"),
@@ -151,6 +152,11 @@ function KHQOL.modules.generalConvenience:BuildSettings(parent,y,panelKey)
       section.layoutExtraSettings=function(width)
         settings:SetWidth(width);b:Reflow();return settings:GetHeight()
       end
+      table.insert(section.measure,settings)
+    elseif section.title=="파티 굴림 규칙" then
+      local settings=CreateFrame("Frame",nil,section.body)
+      settings.khqolSection=section.title;section.extraSettings=settings
+      section.layoutExtraSettings,section.optionCount=A.partyRules:BuildSettings(settings)
       table.insert(section.measure,settings)
     elseif section.title=="버프 알림" then
       local buff=CreateFrame("Frame",nil,section.body)

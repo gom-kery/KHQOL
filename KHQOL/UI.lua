@@ -204,6 +204,15 @@ function UI:CommitSetting(parent,setter,...)
   end
   if self.settingDepth==0 then self:Changed(parent) end
 end
+local function tooltipAllowed(control)
+  local node=control
+  for _=1,64 do
+    if not node then return true end
+    if node.khqolSuppressTooltip then return false end
+    node=node.GetParent and node:GetParent()
+  end
+  return true
+end
 function UI:AttachTooltip(control, title, description)
   if not description or description=="" then return end
   if control.tooltipRegion then control:EnableMouse(true) end
@@ -212,12 +221,14 @@ function UI:AttachTooltip(control, title, description)
   if control.tooltipAttached then return end
   control.tooltipAttached=true
   local function enter(self)
+    if not tooltipAllowed(control) then return end
     GameTooltip:SetOwner(self,"ANCHOR_RIGHT"); GameTooltip:SetText(control.tooltipTitle or "설명",unpack(T.Accent))
     if control.tooltipDescription and control.tooltipDescription~="" then GameTooltip:AddLine(control.tooltipDescription,.94,.94,.94,true) end; GameTooltip:Show()
   end
   local function leave() GameTooltip:Hide() end
   control:HookScript("OnEnter",enter); control:HookScript("OnLeave",leave)
   if control.disabledHint then control.disabledHint:HookScript("OnEnter",function()
+    if not tooltipAllowed(control) then return end
     GameTooltip:AddLine(control.tooltipDescription,.94,.94,.94,true); GameTooltip:Show()
   end); control.disabledHint:HookScript("OnLeave",leave) end
   local regions={control.tooltipLabel or control.text}

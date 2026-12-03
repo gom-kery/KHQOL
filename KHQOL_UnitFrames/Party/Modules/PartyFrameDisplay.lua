@@ -16,12 +16,32 @@ local function font(f,size)
   if path then f:SetFont(path,size,"OUTLINE") end
   f:SetTextColor(1,1,1,1);f:SetShadowColor(0,0,0,1);f:SetShadowOffset(1,-1)
 end
+-- Non-protected presentation child: inherited button/style alpha is preserved.
+-- No click attributes, secure headers, unit identities or health data are changed.
+function M:ResetRangeVisual(b)
+  b.khqolRangeState=nil
+  if b.visualRoot then b.visualRoot:SetAlpha(1) end
+end
+function M:UpdateRangeVisual(b,unit,connected,dead)
+  local state="UNKNOWN"
+  if self.applied and self.desired and self.visual.fadeOutOfRange==true and unit~="player"
+    and connected==true and dead==false then
+    local status,inRange,checked=K.ReadPublicAPI(UnitInRange,unit)
+    if status=="ok" and type(inRange)=="boolean" and type(checked)=="boolean" and checked==true then
+      state=inRange and "IN" or "OUT"
+    end
+  end
+  b.khqolRangeState=state
+  -- Always derive from our own neutral multiplier, never multiply the last alpha.
+  if b.visualRoot then b.visualRoot:SetAlpha(state=="OUT" and .5 or 1) end
+end
 function M:CreateVisuals(b)
-  b.background=b:CreateTexture(nil,"BACKGROUND");b.background:SetAllPoints();b.background:SetColorTexture(.06,.07,.09,1)
-  b.health=CreateFrame("StatusBar",nil,b);b.health:SetStatusBarTexture(WHITE);b.health:EnableMouse(false)
+  b.visualRoot=CreateFrame("Frame",nil,b);b.visualRoot:SetAllPoints();b.visualRoot:EnableMouse(false)
+  b.background=b.visualRoot:CreateTexture(nil,"BACKGROUND");b.background:SetAllPoints();b.background:SetColorTexture(.06,.07,.09,1)
+  b.health=CreateFrame("StatusBar",nil,b.visualRoot);b.health:SetStatusBarTexture(WHITE);b.health:EnableMouse(false)
   b.deadShade=b.health:CreateTexture(nil,"OVERLAY");b.deadShade:SetAllPoints(b.health);b.deadShade:SetColorTexture(53/255,53/255,53/255,1);b.deadShade:SetAlpha(0)
-  b.power=CreateFrame("StatusBar",nil,b);b.power:SetStatusBarTexture(WHITE);b.power:EnableMouse(false)
-  b.labels=CreateFrame("Frame",nil,b);b.labels:SetAllPoints();b.labels:EnableMouse(false)
+  b.power=CreateFrame("StatusBar",nil,b.visualRoot);b.power:SetStatusBarTexture(WHITE);b.power:EnableMouse(false)
+  b.labels=CreateFrame("Frame",nil,b.visualRoot);b.labels:SetAllPoints();b.labels:EnableMouse(false)
   for _,key in ipairs({"nameText","healthText","leaderText","stateText"}) do b[key]=b.labels:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall") end
   b.marker=b.labels:CreateTexture(nil,"OVERLAY");b.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
   b.roleIcon=b.labels:CreateTexture(nil,"OVERLAY")
@@ -89,7 +109,7 @@ function M:PrepareHealthCurves()
   end)
   if not ok then self:SetFeatureReason("gradient","체력 그라데이션을 적용할 게임 색상 API를 확인할 수 없습니다.") end
 end
-function M:ApplyHealthColor(b,unit,token,dead)
+function M:ApplyHealthColor(b,unit,token,dead,connected)
   local color=colors[token] or {.2,.55,.3}
   local r,g,blue=K:GetClassHealthColor(token)
   if r then b.health:SetStatusBarColor(r,g,blue) else b.health:SetStatusBarColor(unpack(color)) end
@@ -100,8 +120,8 @@ function M:ApplyHealthColor(b,unit,token,dead)
     local ok=pcall(function() b.health:SetStatusBarColor(UnitHealthPercent(unit,true,curve):GetRGB()) end)
     if not ok then self:SetFeatureReason("gradientRuntime","현재 유닛의 체력 그라데이션 적용이 보류되었습니다.") end
   end
-  b.deadShade:SetAlpha(dead==true and 1 or 0)
-  if self.deadOpaque then
+  b.deadShade:SetAlpha((connected==false or dead==true) and 1 or 0)
+  if connected~=false and self.deadOpaque then
     pcall(function()
       local tint=C_CurveUtil.EvaluateColorFromBoolean(UnitIsDeadOrGhost(unit),self.deadOpaque,self.deadTransparent)
       b.deadShade:SetAlpha(select(4,tint:GetRGBA()))
@@ -114,9 +134,14 @@ function M:ReadUnit(b)
 end
 function M:ConfigureUnitEvents(b)
   b:UnregisterAllEvents()
+  self:ResetRangeVisual(b)
   b.khqolUnit=self:ReadUnit(b)
   if self.applied and b.khqolUnit and call(b.IsVisible,b)==true then
     for _,event in ipairs(events) do b:RegisterUnitEvent(event,b.khqolUnit) end
+    if self.visual.fadeOutOfRange then
+      local ok=pcall(b.RegisterUnitEvent,b,"UNIT_IN_RANGE_UPDATE",b.khqolUnit)
+      if not ok then self:SetFeatureReason("rangeEvent","사거리 갱신 이벤트를 사용할 수 없어 다른 유닛 갱신 시에만 공개 판정을 확인합니다.") end
+    end
     if self.visual.absorb.enabled then b:RegisterUnitEvent("UNIT_ABSORB_AMOUNT_CHANGED",b.khqolUnit) end
   end
   self:SyncDebuffUnit(b)
@@ -135,6 +160,7 @@ function M:OnButtonShow(b)
   self:RefreshGroupTitle(b:GetParent())
 end
 function M:OnButtonHide(b)
+  self:ResetRangeVisual(b)
   b:UnregisterAllEvents();b.khqolUnit=nil
   self:SyncDebuffUnit(b)
   self:SyncEffectUnit(b)
@@ -150,6 +176,7 @@ function M:RefreshGroupTitle(h)
   h.title:SetAlpha(any and 1 or 0)
 end
 function M:ClearDisplay(b)
+  self:ResetRangeVisual(b)
   for _,key in ipairs({"nameText","healthText","leaderText","stateText"}) do b[key]:SetText("") end
   b.health:SetAlpha(0);b.power:SetAlpha(0);b.marker:SetAlpha(0);b.roleIcon:SetAlpha(0);b.deadShade:SetAlpha(0)
   if b.absorb then b.absorb:SetAlpha(0) end
@@ -174,11 +201,15 @@ function M:RefreshButton(b)
   b.healthText:SetText("")
   if db.showHealth and healthOK then raw(b.healthText.SetText,b.healthText,health) end
   local connected=call(UnitIsConnected,unit);local dead=call(UnitIsDeadOrGhost,unit);local afk=call(UnitIsAFK,unit)
-  self:ApplyHealthColor(b,unit,token,dead)
+  if type(connected)~="boolean" then connected=nil end
+  if type(dead)~="boolean" then dead=nil end
+  if type(afk)~="boolean" then afk=nil end
+  self:ApplyHealthColor(b,unit,token,dead,connected)
+  self:UpdateRangeVisual(b,unit,connected,dead)
   self:UpdateAbsorb(b,unit)
-  b.stateText:SetText(connected==false and "오프라인" or dead==true and "사망" or afk==true and "자리 비움" or "")
+  b.stateText:SetText(connected==false and (K.PublicCall(function() return PLAYER_OFFLINE end) or "오프라인") or connected==true and dead==true and "사망" or connected==true and afk==true and "자리 비움" or "")
   -- Use explicit public state booleans only; unreadable state stays blank.
-  if connected==false or dead==true or afk==true then b.healthText:SetAlpha(0) else b.healthText:SetAlpha(1) end
+  if connected==false or connected==true and (dead==true or afk==true) then b.healthText:SetAlpha(0) else b.healthText:SetAlpha(1) end
   local powerID,powerToken=call(UnitPowerType,unit)
   local powerMaxOK,powerMax=raw(UnitPowerMax,unit,powerID);local powerOK,power=raw(UnitPower,unit,powerID)
   local pr,pv=false,false

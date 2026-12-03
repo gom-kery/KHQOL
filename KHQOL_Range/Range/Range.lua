@@ -78,6 +78,7 @@ end
 function Range:IsKnownSpell(spellID)
   if not spellID then return false end
   local player=protectedCall(IsPlayerSpell,spellID)
+  if player==true then return true end
   local known=protectedCall(IsSpellKnown,spellID)
   if player==true or known==true then return true end
   if player==false or known==false then
@@ -108,10 +109,10 @@ function Range:FindActionSlotForSpell(spellID)
   return nil
 end
 
-function Range:ClearActionSlotCache()
+function Range:ClearActionSlotCache(actionsOnly)
   self.actionSlotCache = {}
-  self.spellBookCache = {}
-  self.spellBookIDs = {}
+  if actionsOnly then return end
+  self.spellBookCache = {};self.spellBookIDs = {};self.bookSnapshot=nil
 end
 
 function Range:IsActionInRangeFallback(spellID, unit)
@@ -175,43 +176,91 @@ function Range:IsSpellInRange(spellID, spellName, unit)
   return nil
 end
 
-function Range:FindSpellBookIndex(spellID,spellName)
-  if not spellID and not spellName then return end
-  local key=tostring(spellID or "")..":"..(spellName or "")
-  if self.spellBookCache[key]~=nil then return self.spellBookCache[key] or nil,self.spellBookIDs[key] end
-  local book=C_SpellBook
-  local modes={}
+-- One bounded book walk per invalidation, rather than one walk per queried
+-- spell. Keep the earliest ID-or-name match, including learned higher ranks.
+function Range:BuildBookSnapshot()
+  local snapshot={byID={},byName={},complete=false,namesComplete=true,owner=FR.db,profile=KHQOL.profileGeneration}
+  local book=C_SpellBook;local modes={};local names={};local rows={};local order=0
   if type(GetNumSpellTabs)=="function" and type(GetSpellTabInfo)=="function" and type(GetSpellBookItemInfo)=="function" then modes[#modes+1]="legacy" end
   if modernBank()~=nil and book and type(book.GetNumSpellBookSkillLines)=="function" and type(book.GetSpellBookSkillLineInfo)=="function" and type(book.GetSpellBookItemInfo)=="function" then modes[#modes+1]="modern" end
-  local complete=false
   for _,mode in ipairs(modes) do
+    local modeComplete=true
     local ok,count=pcall(mode=="legacy" and GetNumSpellTabs or book.GetNumSpellBookSkillLines)
-    if ok and not secret(count) and type(count)=="number" and count>0 and count<math.huge then
-      local valid=true
-      for tab=1,math.min(count,32) do
+    if not ok or not KHQOL.IsPublicNumber(count) or count<1 or count>32 or count%1~=0 then modeComplete=false
+    else
+      local seen={}
+      for tab=1,count do
         local offset,size
         if mode=="legacy" then
-          local success,_,_,o,s=pcall(GetSpellTabInfo,tab)
-          if success then offset,size=o,s end
+          local success,_,_,o,n=pcall(GetSpellTabInfo,tab);if success then offset,size=o,n end
         else
           local success,info=pcall(book.GetSpellBookSkillLineInfo,tab)
-          if success and not secret(info) and type(info)=="table" then offset,size=publicField(info,"itemIndexOffset"),publicField(info,"numSpellBookItems") end
+          if success then offset,size=publicField(info,"itemIndexOffset"),publicField(info,"numSpellBookItems") end
         end
-        if not secret(offset) and not secret(size) and type(offset)=="number" and type(size)=="number" and offset>=0 and size>=0 then
-          for index=offset+1,math.min(offset+size,1024) do
-            local id,readable=bookSpellID(index)
-            if not readable then valid=false end
-            if id and (id==spellID or (spellName and self:GetSpellInfo(id)==spellName)) then
-              self.spellBookCache[key]=index; self.spellBookIDs[key]=id; return index,id
+        if not KHQOL.IsPublicNumber(offset) or not KHQOL.IsPublicNumber(size) or offset<0 or size<0
+          or offset%1~=0 or size%1~=0 or offset+size>1024 then modeComplete=false
+        else
+          for index=offset+1,offset+size do
+            if not seen[index] then
+              seen[index]=true
+              -- Legacy/modern tabs can overlap. Reuse readable rows only for
+              -- this build; still inspect both tab layouts for additional spells.
+              local row=rows[index]
+              local id,readable
+              if row then id,readable=row.id,true
+              else
+                id,readable=bookSpellID(index)
+                if readable then rows[index]={id=id} end
+              end
+              if not readable then modeComplete=false end
+              if id~=nil then
+                if not KHQOL.IsPublicNumber(id) or id<=0 or id%1~=0 then modeComplete=false
+                else
+                  order=order+1;local entry={index=index,id=id,order=order}
+                  if not snapshot.byID[id] then snapshot.byID[id]=entry end
+                  if names[id]==nil then names[id]=self:GetSpellInfo(id) or false end
+                  local name=names[id]
+                  if type(name)=="string" then
+                    if not snapshot.byName[name] then snapshot.byName[name]=entry end
+                  else snapshot.namesComplete=false end
+                end
+              end
             end
           end
-        else valid=false end
+        end
       end
-      complete=complete or valid
     end
+    snapshot.complete=snapshot.complete or modeComplete
   end
-  -- Don't cache transient/malformed/protected book metadata as an absent spell.
-  if complete then self.spellBookCache[key]=false end
+  local now=KHQOL.PublicCall(GetTime)
+  snapshot.retryAt=KHQOL.IsPublicNumber(now) and now+.2 or nil
+  self.bookSnapshot=snapshot
+  return snapshot
+end
+function Range:FindSpellBookIndex(spellID,spellName)
+  if secret(spellID) or secret(spellName) then return end
+  if not spellID and not spellName then return end
+  if spellID~=nil and not KHQOL.IsPublicNumber(spellID) then return end
+  if spellName~=nil and type(spellName)~="string" then return end
+  local snapshot=self.bookSnapshot
+  if snapshot and (snapshot.owner~=FR.db or snapshot.profile~=KHQOL.profileGeneration) then
+    self:ClearActionSlotCache();snapshot=nil
+  end
+  local key=tostring(spellID or "")..":"..(spellName or "")
+  if self.spellBookCache[key]~=nil then return self.spellBookCache[key] or nil,self.spellBookIDs[key] end
+  if snapshot and (not snapshot.complete or not snapshot.namesComplete) then
+    local now=KHQOL.PublicCall(GetTime)
+    if snapshot.retryAt and KHQOL.IsPublicNumber(now) and now>=snapshot.retryAt then snapshot=nil end
+  end
+  if not snapshot then snapshot=self:BuildBookSnapshot() end
+  local byID=spellID and snapshot.byID[spellID];local byName=spellName and snapshot.byName[spellName]
+  local entry=byID
+  if byName and (not entry or byName.order<entry.order) then entry=byName end
+  if entry then
+    self.spellBookCache[key]=entry.index;self.spellBookIDs[key]=entry.id;return entry.index,entry.id
+  end
+  -- Incomplete or unreadable data remains UNKNOWN, not a cached absence.
+  if snapshot.complete and (not spellName or snapshot.namesComplete) then self.spellBookCache[key]=false end
 end
 
 -- Independent 5-yard probes used by Classic/Forever range tools. These queries
@@ -382,7 +431,7 @@ function Range:DescribeAPI()
   api[#api + 1] = type(IsActionInRange) == "function" and "IsActionInRange: available (not required)" or "IsActionInRange: unavailable"
   api[#api + 1] = (C_ActionBar and type(C_ActionBar.IsActionInRange) == "function") and "C_ActionBar.IsActionInRange: available (optional fallback)" or "C_ActionBar.IsActionInRange: unavailable"
   api[#api + 1] = (C_SpellBook and type(C_SpellBook.IsSpellBookItemInRange)=="function") and "C_SpellBook range: available" or "C_SpellBook range: unavailable"
-  api[#api + 1] = ((C_Item and type(C_Item.IsItemInRange)=="function") or type(IsItemInRange)=="function") and "5yd item range: available" or "5yd item range: unavailable"
+  api[#api + 1] = ((C_Item and type(C_Item.IsItemInRange)=="function") or type(IsItemInRange)=="function") and "근접 아이템 판정: 사용 가능" or "근접 아이템 판정: 사용 불가"
   FR:Print(table.concat(api, " | "))
   if FR.db.displayMode=="distance" then
     local result=FR.distanceState

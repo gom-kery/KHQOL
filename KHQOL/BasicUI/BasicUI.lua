@@ -33,9 +33,11 @@ end
 -- Each property has its own live baseline and last written value. External
 -- changes become the new baseline; release never overwrites a later mutation.
 local getters={alpha=function(f) return f:GetAlpha() end,width=function(f) return f:GetWidth() end,
+  scale=function(f) return f:GetScale() end,
   height=function(f) return f:GetHeight() end,points=points,mouse=function(f) return f:IsMouseEnabled() end,
   motion=function(f) return f:IsMouseMotionEnabled() end}
 local setters={alpha=function(f,v) f:SetAlpha(v) end,width=function(f,v) f:SetWidth(v) end,
+  scale=function(f,v) f:SetScale(v) end,
   height=function(f,v) f:SetHeight(v) end,points=applyPoints,mouse=function(f,v) f:EnableMouse(v) end,
   motion=function(f,v) f:EnableMouseMotion(v) end}
 local function readProperty(frame,key)
@@ -166,6 +168,7 @@ function M:ApplySettings()
   self.applying=true
   self.propertyDeferred=false
   self:ApplyBars()
+  if self.ApplyTotemBar then self:ApplyTotemBar() end
   if not combat() and not self.propertyDeferred then self.pending=nil end
   self.applying=false
   local registry=KHQOL.ModuleRegistry

@@ -1,5 +1,9 @@
 local K=_G.KHQOL
 local N=K.UI.SettingsNavigation
+N:Register({module="basicUI"},"토템바 위치 초기화","Alt 드래그로 이동한 토템바의 위치 복구")
+for _,title in ipairs({"토템바 크기","원소의 부름 표시","원소의 부름 위치 직접 지정","원소의 부름 X 위치","원소의 부름 Y 위치","토템의 귀환 표시","토템의 귀환 위치 직접 지정","토템의 귀환 X 위치","토템의 귀환 Y 위치","토템바 설정 초기화"}) do
+  N:Register({module="basicUI"},title,"토템바 크기 및 부름·귀환 버튼 표시와 위치")
+end
 N:Register({module="castBar",castUnit="player",scope="현재 프로필",section="위치"},"위치 초기화")
 N:Register({module="castBar",castUnit="player",scope="현재 프로필",section="위치"},"미리보기 켜기 / 끄기")
   N:Register({module="castBar",castUnit="target",scope="현재 프로필",section="대상 시전바"},"KHQOL 대상 시전바 사용")

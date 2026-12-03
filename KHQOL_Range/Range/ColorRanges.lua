@@ -5,7 +5,7 @@ local number=K.IsPublicNumber
 local UI=K.UI
 local anchors={start=0,near=1,dead=2,ranged=3,far=4,neutral=5}
 local baseOrder={"near","dead","ranged","far","neutral"}
-D.maxColorYards=200/.9144
+D.maxColorYards=200
 function D:ValidateColorRanges(rows)
   if type(rows)~="table" or #rows>3 then return nil,"구간은 최대 3개입니다." end
   local out,seen={},{}
@@ -115,7 +115,8 @@ function D:CustomColor(result)
   -- Inclusive rows contain even an open measurement boundary at the same value.
   -- An unbounded upper estimate cannot be contained in a finite user row.
   for _,row in ipairs(FR.db.distance.colorRanges) do
-    if row.enabled and lo>=row.min and hi<=row.max then return row.color,row.id end
+    local minimum,maximum=self:ColorEdges(row)
+    if row.enabled and minimum and lo>=minimum and hi<=maximum then return row.color,row.id end
   end
 end
 function D:Color(result,unit)

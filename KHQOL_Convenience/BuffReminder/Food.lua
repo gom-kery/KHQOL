@@ -158,7 +158,7 @@ function Food:Click(action)
     self.request={id=info.id,generation=self.generation,profile=K.profileGeneration,time=call(GetTime)}
     K.UsageDiagnostics:Emit("feature.food.request","request","click")
 end
-function Food:Alert(batch)
+function Food:Alert(batch,schedule)
     if not self:Enabled() or F.testMode then return end
     local info=self.inventory or self.lastInfo
     if not info then return end
@@ -174,7 +174,20 @@ function Food:Alert(batch)
         if self.meal and self.meal.attributed and number(now) and now-self.meal.start<=self.meal.seconds+3 then
             K.UsageDiagnostics:Emit("feature.food.well_fed","execute","unknown")
         end
-        self.progress=nil;self.meal=nil;self.request=nil;return
+        self.progress=nil;self.meal=nil;self.request=nil
+        -- Reuse the reminder threshold; a live buff is not proof that a
+        -- replacement food should remain hidden until after expiration.
+        if number(now) and number(fed.expirationTime) and fed.expirationTime>now then
+            local remaining=fed.expirationTime-now
+            if remaining<=F:GetThreshold() then
+                if schedule then schedule(.5) end
+                if self.inventory then
+                    return {key="food",state="FOOD",name=info.name,icon=info.icon,
+                        item=info.usable and not self.dirty and info.id or nil,status=info.status}
+                end
+            elseif schedule then schedule(remaining-F:GetThreshold()) end
+        end
+        return
     end
     if not self.inventory and (not eating or eating.state~="ACTIVE") then return end
     local request=self.request

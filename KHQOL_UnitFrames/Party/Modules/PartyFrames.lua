@@ -9,7 +9,7 @@ local call,number=K.PublicCall,K.IsPublicNumber
 local function combat() return call(InCombatLockdown)==true end
 local function bounded(v,d,lo,hi) return number(v) and math.max(lo,math.min(hi,v)) or d end
 M.defaults={positionLocks={party=true,raid=true},showSolo=true,showPower=true,showHealth=true,showRole=true,showMarker=true,fontSize=12,
-  powerHeight=5,healthGradient=false,background={r=.06,g=.07,b=.09,a=1},
+  powerHeight=5,healthGradient=false,fadeOutOfRange=false,background={r=.06,g=.07,b=.09,a=1},
   namePosition={point="TOPLEFT",x=4,y=-2},healthPosition={point="BOTTOMRIGHT",x=-4,y=2},
   markerPosition={point="TOPRIGHT",x=-19,y=-2,size=14},rolePosition={point="BOTTOMLEFT",x=4,y=2,size=14},
   debuffs={enabled=false,count=5,size=18,perRow=5,gap=2,position="BOTTOM",x=0,y=0},
@@ -112,11 +112,20 @@ function M:ConfigureEvents(unitsConfigured)
 end
 function M:SetEnabled(on)
   self.desired=on and true or false
+  if not self.desired then for _,b in ipairs(self.buttons) do self:ResetRangeVisual(b) end end
   self:RequestApply()
 end
 function M:RequestApply()
   if not self.events then self:Initialize() end
   if self.applying then return end
+  -- This visual multiplier is safe to update while protected layout changes
+  -- remain deferred. Never retain an old profile's range preference in combat.
+  if self.visual then
+    self.visual.fadeOutOfRange=self:GetDB().fadeOutOfRange
+    if not self.desired or not self.visual.fadeOutOfRange then
+      for _,b in ipairs(self.buttons) do self:ResetRangeVisual(b) end
+    end
+  end
   if combat() then
     self.pending=true
     R:Defer("partyFrames",function(m) m:ApplyLatest() end,not self.desired)
@@ -239,7 +248,7 @@ function M:ApplyLatest()
       local hidden,why=self:SuppressNative();if not hidden then error(why,0) end
       self.applied=true;self.root:Show();self:RefreshAll()
     else
-      self.applied=false;self.wheelApplied={up=0,down=0,enabled=false}
+      self.applied=false;for _,b in ipairs(self.buttons) do self:ResetRangeVisual(b) end;self.wheelApplied={up=0,down=0,enabled=false}
       if self.root then self.root:Hide() end
       for _,h in ipairs(self.headers) do UnregisterStateDriver(h,"visibility");h:Hide();h:UnregisterAllEvents() end
       if not self:RestoreNative() then self.pending=true end
@@ -247,6 +256,7 @@ function M:ApplyLatest()
   end)
   if not ok then
     self.failure=tostring(message);self.applied=false
+    for _,b in ipairs(self.buttons) do self:ResetRangeVisual(b) end
     if self.root then self.root:Hide() end
     for _,h in ipairs(self.headers) do UnregisterStateDriver(h,"visibility");h:Hide();h:UnregisterAllEvents() end
     if #self.buttons>0 then self:ClearWheel() end

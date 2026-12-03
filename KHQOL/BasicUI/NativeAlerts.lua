@@ -15,7 +15,7 @@ end
 function A:GetDB()
   local db=K.db.nativeAlerts
   if type(db)~="table" then db={};K.db.nativeAlerts=db end
-  K.MergeDefaults(db,{roll={enabled=false,locked=true,scale=100,fontSize=15},alerts={enabled=false,locked=true,recipeScale=100}},"types")
+  K.MergeDefaults(db,{shardTransfer={enabled=false},roll={enabled=false,locked=true,scale=100,fontSize=15},alerts={enabled=false,locked=true,recipeScale=100}},"types")
   db.roll.scale=bounded(db.roll.scale,70,150,100)
   db.roll.fontSize=bounded(db.roll.fontSize,11,22,15)
   db.alerts.recipeScale=bounded(db.alerts.recipeScale,60,150,100)
@@ -288,6 +288,7 @@ function A:Apply()
 end
 
 function A:Initialize()
+  self.shardTransfer:Configure(true)
   local events=CreateFrame("Frame")
   for _,name in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED","ADDON_LOADED","START_LOOT_ROLL",
     "GET_ITEM_INFO_RECEIVED","ITEM_DATA_LOAD_RESULT","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do pcall(events.RegisterEvent,events,name) end
@@ -397,4 +398,5 @@ function A:BuildSettings(layout,parent)
   end
   section("roll","주사위 굴림","주사위 굴림 외형 변경")
   section("alerts","알림","기본 알림 위치·크기 변경")
+  self:BuildShardTransferSettings(layout)
 end

@@ -1,5 +1,5 @@
 -- Explicit, frozen IDs allocated for reviewed static controls. No titles or values are emitted.
-local C={revision=13,bindings={
+local C={revision=15,bindings={
   ["castBar|||||player|동작|Blizzard 시전 바 숨김"]={id="setting.castBar.player.control001",kind="check"},
   ["castBar|||||player|동작|진행 방향"]={id="setting.castBar.player.control002",kind="dropdown"},
   ["castBar|||||player|바 모양|높이"]={id="setting.castBar.player.control003",kind="slider"},
@@ -1715,6 +1715,33 @@ C.aliases["objectHighlight|채광 색상"]={id="setting.objectHighlight.control0
 C.aliases["experienceBar|완료 퀘스트 경험치 표시"]={id="setting.experienceBar.control016",kind="check"}
 C.aliases["experienceBar|예상 경험치 색상"]={id="setting.experienceBar.control014",kind="color"}
 C.aliases["experienceBar|레벨업 예상 표시"]={id="setting.experienceBar.control013",kind="check"}
+
+-- 1.12.2.0: explicit new settings; no event/unit/query data is collected.
+C.bindings["partyFrames|common|||||공통 표시|사거리 밖 흐리게 표시"]={id="setting.partyFrames.rangeFade",kind="check"}
+C.definitions["setting.partyFrames.rangeFade"]={label="사거리 밖 흐리게 표시",owner="partyFrames",kind="check",point="KHQOL_UnitFrames/Party/UI/PartyFrameSettings.lua:BuildCommonSettings"}
+C.bindings["basicUI||||||세계 새로고침 알림|세계 새로고침 알림"]={id="setting.basicUI.shardTransfer",kind="check"}
+C.definitions["setting.basicUI.shardTransfer"]={label="세계 새로고침 알림",owner="basicUI",kind="check",point="KHQOL/BasicUI/ShardTransfer.lua:BuildShardTransferSettings"}
+
+-- 1.12.2.2: stable IDs for explicit user setting changes only.
+C.bindings["range||||||대상 거리|근접 안내를 던전에서만 표시"]={id="setting.range.meleeDungeonOnly",kind="check"}
+C.definitions["setting.range.meleeDungeonOnly"]={label="근접 안내를 던전에서만 표시",owner="range",kind="check",point="KHQOL_Range/Range/Distance.lua:BuildSettings"}
+C.bindings["buffReminder||||||버프 등록|약초 찾기"]={id="setting.buffReminder.findHerbs",kind="check"}
+C.definitions["setting.buffReminder.findHerbs"]={label="약초 찾기",owner="buffReminder",kind="check",point="KHQOL_Convenience/BuffReminder/CommonBuffs.lua:BuildCommonSettings"}
+C.bindings["buffReminder||||||버프 등록|광물 찾기"]={id="setting.buffReminder.findMinerals",kind="check"}
+C.definitions["setting.buffReminder.findMinerals"]={label="광물 찾기",owner="buffReminder",kind="check",point="KHQOL_Convenience/BuffReminder/CommonBuffs.lua:BuildCommonSettings"}
+
+
+-- 1.12.2.7: character-scoped preset bar preferences; fixed IDs, no preset text.
+C.bindings["convenienceParty||||||파티 굴림 규칙|프리셋 아이콘 크기"]={id="setting.convenienceParty.presetBarSize",kind="slider"}
+C.definitions["setting.convenienceParty.presetBarSize"]={label="프리셋 아이콘 크기",owner="convenienceParty",kind="slider",point="KHQOL_Convenience/UI/PartyRulesSettings.lua:BuildSettings"}
+C.bindings["convenienceParty||||||파티 굴림 규칙|프리셋 아이콘 배열"]={id="setting.convenienceParty.presetBarLayout",kind="dropdown"}
+C.definitions["setting.convenienceParty.presetBarLayout"]={label="프리셋 아이콘 배열",owner="convenienceParty",kind="dropdown",point="KHQOL_Convenience/UI/PartyRulesSettings.lua:BuildSettings"}
+C.bindings["convenienceParty||||||파티 굴림 규칙|프리셋 아이콘 위치 잠금"]={id="setting.convenienceParty.presetBarLock",kind="check"}
+C.definitions["setting.convenienceParty.presetBarLock"]={label="프리셋 아이콘 위치 잠금",owner="convenienceParty",kind="check",point="KHQOL_Convenience/UI/PartyRulesSettings.lua:BuildSettings"}
+
+-- 1.12.2.8: opt-in character preference, no chat content collected.
+C.bindings["convenienceParty||||||파티 굴림 규칙|파티·공격대 밖에서도 프리셋 아이콘 표시"]={id="setting.convenienceParty.presetBarOutside",kind="check"}
+C.definitions["setting.convenienceParty.presetBarOutside"]={label="파티·공격대 밖에서도 프리셋 아이콘 표시",owner="convenienceParty",kind="check",point="KHQOL_Convenience/UI/PartyRulesSettings.lua:BuildSettings"}
 
 local addon,K=...
 if addon=="KHQOL_DevTools" then _G.KHQOLDevUsageControlIDs=C elseif type(K)=="table" then K.UsageControlIDs=C end

@@ -20,7 +20,7 @@ function Settings:Create(parent)
   FR.Distance:BuildSettings(distance)
   b:Block(distance,function() distance.uiBuilder:Reflow();return distance:GetHeight() end,
     function() return FR.db.displayMode=="distance" or FR.db.mouseover.mode=="distance" end)
-  local function skillsMode() return FR.db.displayMode=="skills" end
+  local function skillsMode() return FR:CanRegisterReference() end
   b:Section("사거리 기준 주문")
   local function spellField(title,getter,setter)
     local x,y,width=b:Cell("spell",2,104)
@@ -138,6 +138,7 @@ local function validID(id) return KHQOL.IsPublicValue(id) and type(id)=="number"
 local layers=KHQOL.WindowLayers
 local function outsideCombat() return layers:OutsideCombat() end
 function FR:GetBookCandidates()
+  local perf,stamp=self:BeginRangeWork("BookCandidates")
   local ids,seen={},{}
   local function add(id)
     if validID(id) and not seen[id] then seen[id]=true;ids[#ids+1]=id end
@@ -146,7 +147,7 @@ function FR:GetBookCandidates()
   local modern=B and type(B.GetNumSpellBookSkillLines)=="function" and type(B.GetSpellBookSkillLineInfo)=="function"
     and type(B.GetSpellBookItemInfo)=="function" and KHQOL.IsPublicValue(bank) and bank~=nil
   local count=read(modern and B.GetNumSpellBookSkillLines or GetNumSpellTabs)
-  if not KHQOL.IsPublicValue(count) or type(count)~="number" or count<1 or count>32 then return {} end
+  if not KHQOL.IsPublicValue(count) or type(count)~="number" or count<1 or count>32 then if perf then perf:EndRangeWork("BookCandidates",stamp) end;return {} end
   for tab=1,count do
     local offset,size
     if modern then
@@ -173,11 +174,13 @@ function FR:GetBookCandidates()
     end
   end
   local options={}
+  local professionRanges=self:ReadProfessionSpellRanges()
   for _,id in ipairs(ids) do
-    local item=self:ValidateReferenceSpell(id)
+    local item=self:ValidateReferenceSpell(id,professionRanges)
     if item then options[#options+1]={value=id,text=item.name.." ("..id..")",icon=item.icon} end
   end
   table.sort(options,function(a,b) return a.text<b.text end)
+  if perf then perf:EndRangeWork("BookCandidates",stamp) end
   return options
 end
 function FR:RegisterBookSelection(slot)
@@ -199,7 +202,7 @@ function FR:RefreshSpellBookPanel(rebuild)
   p.icon:SetTexture(selected and selected.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
   p.message:SetText(self.registrationMessage or (self.bookSelected and message) or "")
   if not KHQOL:GetEnabled("range") then p.message:SetText("사거리 모듈을 켠 후 기준 주문을 등록하세요.")
-  elseif self.db.displayMode~="skills" then p.message:SetText("스킬 유효 거리 모드에서 기준 주문을 등록하세요.") end
+  elseif not self:CanRegisterReference() then p.message:SetText("스킬 유효 거리 또는 자동 거리 보정 모드에서 기준 주문을 등록하세요.") end
   for _,slot in ipairs({"melee","ranged"}) do
     local id=self.db and self.db[slot.."SpellID"]
     local name=id and (self.Range:GetSpellInfo(id) or self.db[slot.."SpellName"])
@@ -265,7 +268,7 @@ function FR:TryAttachSpellBook()
       local slot=entry[1]
       local button=UI:CreateButton(body,entry[2],entry[3],-171,137,function()
         if read(GetCursorInfo)~=nil then FR:ReceiveBookSpell(slot) else FR:RegisterBookSelection(slot) end
-      end,function() return KHQOL:GetEnabled("range") and FR.db.displayMode=="skills" and outsideCombat() end)
+      end,function() return KHQOL:GetEnabled("range") and FR:CanRegisterReference() and outsideCombat() end)
       p[slot.."Button"]=button
       button:SetScript("OnReceiveDrag",function() FR:ReceiveBookSpell(slot) end)
     end

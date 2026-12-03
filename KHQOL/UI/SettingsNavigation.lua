@@ -29,7 +29,7 @@ function N:Path(p,title)
     if p.unit then path[#path+1]=self.units[p.unit] or p.unit end
     if p.part then path[#path+1]=self.parts[p.part] or p.part end
     if p.category and p.part=="auras" then path[#path+1]=p.category=="attackableNPC" and "공격 가능한 NPC" or "아군 플레이어" end
-    if p.section and p.section~="" and p.section~=title then path[#path+1]=UI:DisplayRouteText(p,p.displaySection or p.section) end
+    if p.section and p.section~="" and p.section~=title and not (p.module=="basicUI" and p.section=="알림" and title=="도안·아이템 획득 알림") then path[#path+1]=UI:DisplayRouteText(p,p.displaySection or (p.module=="basicUI" and p.section=="알림" and "도안·아이템 획득 알림") or p.section) end
     if title then path[#path+1]=UI:DisplayRouteText(p,title) end
     return table.concat(path," > ")
   end
@@ -84,11 +84,13 @@ function N:Register(p,title,description,aliases)
     item.aliases=item.aliases.." "..title.." "..(view.aliases or "")
   end
   item.searchEntry=self.searchEntryRoles and self.searchEntryRoles[id] or nil
-  item.path=item.searchEntry and item.searchEntry.wholeScreen and self:Path(p) or self:Path(p,title)
+  local role=item.searchEntry
+  local label=role and role.searchLabel or title
+  item.path=role and role.wholeScreen and self:Path(p) or self:Path(p,label)
   item.scope=self:Scope(p,title)
-  -- Match only the structured, post-conversion leaf title. Keep path/help/alias
-  -- metadata for presentation and other consumers, never as match evidence.
-  item.searchTitle=item.title;item.searchName=token(item.title)
+  -- Only explicit feature synonyms participate, never ancestor/help vocabulary.
+  item.searchTitle=item.title
+  item.searchName=token((role and role.searchLabel or item.title).." "..(role and role.searchAliases or ""))
   item.words=token(item.path.." "..item.description.." "..item.aliases.." "..(p.module or ""))
   return item
 end
@@ -147,10 +149,15 @@ function N:Search(query)
     if self.searchEntryRoles and self.searchEntryRoles[item.id] then
     local words=item.searchName
     if item.searchTitle~=item.title or words==nil then
-      item.searchTitle=item.title;words=token(item.title);item.searchName=words
+      item.searchTitle=item.title
+      local role=self.searchEntryRoles[item.id]
+      words=token((role.searchLabel or item.title).." "..(role.searchAliases or ""));item.searchName=words
     end
     local match=words~=""
     for word in query:gmatch("%S+") do if not words:find(word,1,true) then match=false;break end end
+    -- A full historical control name remains a compatible entry point without
+    -- making generic appearance words such as 'size' into feature results.
+    if item.searchEntry.searchLabel and query==token(item.logicalTitle) then match=true end
     if match then found[#found+1]=item end
     end
   end

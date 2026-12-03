@@ -41,6 +41,8 @@ function Display:Create()
   frame.main = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   frame.main:SetPoint("CENTER")
   frame.main:SetJustifyH("CENTER")
+  frame.hint=frame:CreateFontString(nil,"OVERLAY","GameFontNormal")
+  frame.hint:SetJustifyH("CENTER");frame.hint:Hide()
   frame:Hide()
   self.frame = frame
   self:ApplyLayout(true)
@@ -109,9 +111,18 @@ function Display:ShowDistance(result,force)
   FR.Distance:UpdateMeasurementLabel(result)
   local frame=self.frame
   if not frame then return end
-  if not result then self:Hide();return end
+  local preview=FR.Distance:HintPreviewActive()
+  local hint=preview and FR.db.distance.meleeHintText or FR.Distance:MeleeHint("target")
+  if not result then
+    if not hint then self:Hide();return end
+    -- A separately confirmed melee warning does not require a numeric distance.
+    -- Show only the warning; never fabricate a target distance.
+    self:DistanceLayout(force);frame.main:SetText("");self.lastDistanceText=nil
+    self:ShowMeleeHint(hint,force);frame:Show();return
+  end
   self:DistanceLayout(force)
   local text=FR.Distance:Format(result)
+  self:ShowMeleeHint(hint,force)
   if text~=self.lastDistanceText then frame.main:SetText(text);self.lastDistanceText=text end
   local color=FR.Distance:Color(result)
   local previous=self.lastDistanceColor
@@ -121,8 +132,29 @@ function Display:ShowDistance(result,force)
   if not frame:IsShown() then frame:Show() end
 end
 
+function Display:ShowMeleeHint(text,force)
+  local frame=self.frame
+  if not frame or not frame.hint then return end
+  local hint=frame.hint
+  if not text then hint:Hide();return end
+  local cfg=FR.db.distance
+  local color=cfg.meleeHintColor
+  local size=FR.Distance:HintFontSize()
+  local key=table.concat({cfg.meleeHintAnchor,cfg.meleeHintX,cfg.meleeHintY,size,unpack(color)},"|")
+  if force or key~=self.lastHintLayout then
+    hint:ClearAllPoints()
+    hint:SetPoint("CENTER",cfg.meleeHintAnchor=="screen" and UIParent or frame,"CENTER",cfg.meleeHintX,cfg.meleeHintY)
+    hint:SetFont(KHQOL.UI:Font(),size,"OUTLINE")
+    hint:SetTextColor(unpack(color));self.lastHintLayout=key
+  end
+  local label=text
+  if label~=self.lastHintText then hint:SetText(label);self.lastHintText=label end
+  hint:Show()
+end
+
 function Display:ShowState(state, force)
   if not self.frame then return end
+  if self.frame.hint then self.frame.hint:Hide() end
   local db, frame = FR.db, self.frame
   local color = db.colors[state]
   if not color then frame:Hide(); return end
@@ -141,7 +173,7 @@ function Display:ShowState(state, force)
 end
 
 function Display:Hide()
-  if self.frame then self.frame:Hide() end
+  if self.frame then self.frame:Hide();if self.frame.hint then self.frame.hint:Hide() end end
   self.lastLayoutKey = nil
   self.lastDistanceLayout=nil;self.lastDistanceText=nil;self.lastDistanceColor=nil
 end

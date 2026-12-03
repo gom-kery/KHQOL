@@ -112,3 +112,8 @@ The final close bucket is intentionally queried from the client rather than repr
 - [ ] unlock, drag, and lock the indicator
 - [ ] run `/reload` and confirm settings persist
 - [ ] log a second character and confirm independent settings
+
+
+## 선택적 성능 진단
+
+KHQOL DevTools 0.4.2 설치 시 `/khqoldev perf start`로 측정을 시작하고 `/khqoldev perf report`로 중지·복사합니다. /reload 전에 복사하세요. 측정 중에만 프레임 지연과 Range 5개 고정 구간의 호출 수·경과 시간을 기록합니다. ProfessionInfo는 BookCandidates, BuildSpells, Bounds 안에 중첩되어 있으므로 합산해 애드온 CPU로 해석하지 않습니다. 시간 API 오류·secret은 UNKNOWN입니다. 캐릭터·아이템·대상 이름은 기록하지 않습니다. DevTools 미설치 상태에서도 거리 표시·저장 설정은 정상 동작하며, 측정은 기본 OFF·세션 메모리 전용입니다.

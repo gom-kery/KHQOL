@@ -10,6 +10,7 @@ R:Register("frameMover",{
 })
 R:Register("nativeAlerts",{
   always=true,initialize=function(m) m:Initialize() end,positions=function(m) return m:PositionTargets() end,
+  afterApplyProfile=function(m) m.shardTransfer:Configure(true) end,
 })
 R:Register("castBar",{
   profile=true,setEnabled=function(m,on) m:SetEnabled(on) end,defaults=function(m) return m.defaults end,

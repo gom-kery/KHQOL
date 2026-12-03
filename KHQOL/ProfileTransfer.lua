@@ -186,7 +186,7 @@ function T:Schema(includeLegacyProfessions)
   buff.classes={SHAMAN={specials={weapon={mainHand={enabled=false},offHand={enabled=false}},
     totems={FIRE={enabled=false},EARTH={enabled=false},WATER={enabled=false},AIR={enabled=false}}}}}
   for _,key in ipairs(ForeverBuffReminder and ForeverBuffReminder.CLASS_TOKENS or {}) do buff.classes[key]=buff.classes[key] or {} end
-  for _,data in pairs(buff.classes) do data.common={wellFed=true,rested=true} end
+  for _,data in pairs(buff.classes) do data.common={wellFed=true,rested=true,findHerbs=true,findMinerals=true} end
   if type(buff.food)=="table" then buff.food.placement="ABOVE" end
   buff.sleepingBag={enabled=true,placement="BELOW",expiryAlert=true}
   local env=schema.settings.modules.environmentTimer

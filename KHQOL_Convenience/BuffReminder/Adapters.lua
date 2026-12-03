@@ -5,7 +5,7 @@ R:Register("buffReminder",{variable="ForeverBuffReminderDB",setEnabled=function(
   fbr:UnregisterAllEvents()
   if on then
     for _,event in ipairs({"PLAYER_ENTERING_WORLD","UNIT_AURA","SPELL_DATA_LOAD_RESULT","SPELLS_CHANGED","PLAYER_REGEN_DISABLED",
-      "PLAYER_REGEN_ENABLED","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_TOTEM_UPDATE","WEAPON_ENCHANT_CHANGED"}) do fbr:RegisterEvent(event) end
+      "PLAYER_REGEN_ENABLED","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_TOTEM_UPDATE","WEAPON_ENCHANT_CHANGED","SKILL_LINES_CHANGED","MINIMAP_UPDATE_TRACKING"}) do pcall(fbr.RegisterEvent,fbr,event) end
   else
     -- Spell-data completion belongs to the registration/settings page too.
     fbr:RegisterEvent("SPELL_DATA_LOAD_RESULT");fbr:RegisterEvent("PLAYER_REGEN_ENABLED");fbr.testMode=false

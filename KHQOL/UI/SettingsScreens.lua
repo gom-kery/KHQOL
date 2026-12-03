@@ -4,6 +4,7 @@ local _,K=...
 local UI,R=K.UI,K.UI.SettingsRegistry
 local function copy(value) local out={};for k,v in pairs(value or {}) do out[k]=v end;return out end
 local categories={
+  {"shared","공통",""},
   {"character","캐릭터",""},{"battle","전투",""},{"exploration","퀘스트·지도",""},
   {"social","생활·소통",""},{"display","화면·정보",""},{"settings","설정·프로필",""},
 }
@@ -131,7 +132,7 @@ function R:BuildScreens()
   add("display","timeTools","알람·시간 도구","clock","interface","clock",function(c,y) return K.modules.clock:BuildTimeToolSettings(c,y) end,nil,{sharedReset=true})
   for _,v in ipairs({{"common","공통 설정","general"},{"modules","기능 사용 관리","general"},{"profiles","프로필·백업","profiles"}}) do
     local tool,id=v[1],v[3]
-    add("settings",tool,v[2],nil,nil,nil,function(c,y) return UI.SettingsToolBuilders[tool](c,y) end,nil,
+    add(tool=="profiles" and "settings" or "shared",tool,v[2],nil,nil,nil,function(c,y) return UI.SettingsToolBuilders[tool](c,y) end,nil,
       {hideToggle=true,hideReset=true,logicalRoute={module=id}})
   end
   if #UI.SettingsGroups.labs.tabs>0 then
@@ -174,6 +175,7 @@ end
 function R:ScreenFor(route,title)
   route=route or {};local key=route.module or route.page or "general"
   local explicit=route.screen and self.screens[route.screen]
+  if explicit and key=="settings" and (explicit.id=="common" or explicit.id=="modules") then return explicit end
   if key=="character" then
     local old=explicit or route.tab and self.screens[route.tab]
     if old and previousCharacterScreens[old.id] then return old end
@@ -195,7 +197,7 @@ function R:ScreenFor(route,title)
     else id="bags" end
   elseif key=="clock" then id=(route.section=="알람·타이머·스톱워치" or route.section=="알람·시간 도구") and "timeTools" or "clock"
   elseif key=="basicUI" or key=="nativeAlerts" then
-    id=(key=="nativeAlerts" or route.section=="주사위 굴림" or route.section=="알림" or route.section=="도안·아이템 획득 알림") and "nativeAlerts" or "basic"
+    id=(key=="nativeAlerts" or route.section=="주사위 굴림" or route.section=="알림" or route.section=="도안·아이템 획득 알림" or route.section=="세계 새로고침 알림") and "nativeAlerts" or "basic"
   elseif key=="weaponGuide" or key=="tooltip" and (route.section=="무기 전문가 안내" or title=="무기 전문가 정보") then id="weaponGuide"
   elseif key=="questTracker" then id="tracker"
   elseif key=="questNavigator" then id=route.tab=="tracker" and "tracker" or "navigation"
@@ -211,6 +213,7 @@ function R:NavigationRoute(route,title)
     p.tab=view.logicalRoute.tab
   end
   p.screen=view.id
+  if p.module=="settings" and (view.id=="common" or view.id=="modules") then p.module="general";p.page=nil end
   if view.key and not (view.id=="labs") then p.module=view.key;p.page=nil end
   if p.tab and view.logicalGroup and not self.groups[view.logicalGroup][p.tab] then return {module="general",screen="common"} end
   if view.id=="common" and p.module~="general" then p={module="general",screen="common"} end

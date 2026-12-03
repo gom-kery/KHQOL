@@ -121,6 +121,7 @@ events:SetScript("OnEvent", function()
   KHQOL:InitializeProfiles()
   KHQOL:RecoverDormantGraphics()
   KHQOLDB = KHQOL.MergeDefaults(KHQOLDB or {}, defaults, "tables"); KHQOL.db = KHQOLDB
+  KHQOL:RecordCharacterMoney()
   KHQOL:Migrate()
   KHQOL.LabLock:GetStorage()
   KHQOL.ModuleRegistry:Validate()

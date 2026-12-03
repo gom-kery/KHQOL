@@ -21,6 +21,13 @@ function FBR:CreateSettingsUI(parent)
   b:Section("위치")
   b:PositionLock("위치 잠금",function() return ForeverBuffReminderDB.locked end,function(value) FBR:SetLocked(value) end)
   b:Section("알림 모양")
+  b:Slider("버프 종료 사전 알림",5,30,1,function() return FBR:GetThreshold() end,function(value)
+    if KHQOL.IsPublicNumber(value) then
+      ForeverBuffReminderDB.thresholdSeconds=math.max(5,math.min(30,math.floor(value+.5)))
+      FBR:RefreshAlerts()
+    end
+  end,function(value) return value.."초 전" end)
+  b:Description("기존에 저장한 범위 밖 값은 유지합니다. 이 설정을 변경할 때는 5~30초를 선택합니다.",true)
   panel.directionNames={RIGHT="오른쪽",LEFT="왼쪽",UP="위로",DOWN="아래로"}
   local directions={}
   for _,direction in ipairs({"RIGHT","LEFT","UP","DOWN"}) do directions[#directions+1]={value=direction,text=panel.directionNames[direction]} end
@@ -81,6 +88,11 @@ function FBR:CreateSettingsUI(parent)
   end
   local function addResolvedBuff(item)
     if KHQOL.db and not KHQOL:GetEnabled("buffReminder") then return false end
+    local gathering=FBR:IsGatheringSpell(item.spellID)
+    if gathering then
+      FBR:CommonConfig(true)[gathering.key]=true
+      panel.input:SetText("");FBR:SetAddError(nil);FBR:RefreshSettings();FBR:RefreshAlerts();return true
+    end
     local buffs=FBR:GetSelectedClassData().buffs
     for _,saved in ipairs(buffs) do if saved.spellID==item.spellID then FBR:SetAddError("이미 등록된 Spell ID입니다."); return false end end
     buffs[#buffs+1]={spellID=item.spellID,enabled=true,displayMode="ALWAYS"}
@@ -234,10 +246,11 @@ function FBR:RefreshSettings()
   ForeverBuffReminderDB.layoutDirection=ForeverBuffReminderDB.layoutDirection or "RIGHT"
   local buffs=self:GetSelectedClassData().buffs
   while #panel.rows<#buffs do panel:CreateBuffRow(#panel.rows+1) end
-  local listBottom=panel.listTop;local width=panel:GetWidth()
+  local listBottom=panel.listTop;local width=panel:GetWidth();local visibleCount=0
   for i,row in ipairs(panel.rows) do
     row.buff=buffs[i]
-    if row.buff then
+    if row.buff and not self:IsGatheringSpell(row.buff.spellID) then
+      visibleCount=visibleCount+1
       local buff=row.buff; local name,icon=self:GetBuffDisplayName(buff.spellID)
       row.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
       row.name:SetText((name or "확인 불가 주문").."  |cff999999("..buff.spellID..")|r")
@@ -253,8 +266,8 @@ function FBR:RefreshSettings()
     else row:Hide() end
   end
   panel.empty:ClearAllPoints();panel.empty:SetPoint("TOPLEFT",0,panel.listTop);panel.empty:SetWidth(width)
-  panel.empty:SetShown(#buffs==0)
-  if #buffs==0 then listBottom=listBottom-math.max(40,panel.empty:GetStringHeight()+T.RowGap) end
+  panel.empty:SetShown(visibleCount==0)
+  if visibleCount==0 then listBottom=listBottom-math.max(40,panel.empty:GetStringHeight()+T.RowGap) end
   panel.buffListBody:SetHeight(math.max(1,-listBottom))
   if panel.settingsBuilder then panel.settingsBuilder:Reflow() end
   if panel.foodSummary then panel.foodSummary:SetText(self.Food:Summary()) end

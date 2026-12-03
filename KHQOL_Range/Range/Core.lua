@@ -11,18 +11,37 @@ end
 
 local function read(fn,...) return KHQOL.PublicCall(fn,...) end
 local function validID(id) return KHQOL.IsPublicValue(id) and type(id)=="number" and id>0 and id<2147483648 and id==math.floor(id) end
-local function professionSpell(index)
-  if not index or type(GetProfessions)~="function" or type(GetProfessionInfo)~="function" then return false end
-  local a,b,c,d,e=read(GetProfessions)
-  for _,profession in pairs({a,b,c,d,e}) do
-    if validID(profession) then
-      local _,_,_,_,count,offset=read(GetProfessionInfo,profession)
-      if type(count)=="number" and type(offset)=="number" and count>=0 and offset>=0
-        and count==math.floor(count) and offset==math.floor(offset) and offset+count<=1024
-        and index>offset and index<=offset+count then return true end
+-- Enumerating the same profession metadata per candidate can repeatedly enter
+-- native trade-skill code. Share it only within a single book enumeration.
+function FR:ReadProfessionSpellRanges()
+  local perf,stamp=self:BeginRangeWork("ProfessionInfo")
+  local ranges={}
+  if type(GetProfessions)=="function" and type(GetProfessionInfo)=="function" then
+    local a,b,c,d,e=read(GetProfessions)
+    for _,profession in pairs({a,b,c,d,e}) do
+      if validID(profession) then
+        local _,_,_,_,count,offset=read(GetProfessionInfo,profession)
+        if KHQOL.IsPublicNumber(count) and KHQOL.IsPublicNumber(offset) and count>=0 and offset>=0
+          and count==math.floor(count) and offset==math.floor(offset) and offset+count<=1024 then
+          ranges[#ranges+1]={offset=offset,count=count}
+        end
+      end
     end
   end
+  if perf then perf:EndRangeWork("ProfessionInfo",stamp) end
+  return ranges
+end
+local function professionSpell(index,ranges)
+  if not index then return false end
+  for _,row in ipairs(ranges) do
+    if index>row.offset and index<=row.offset+row.count then return true end
+  end
   return false
+end
+-- Optional in-memory performance collection; no DevTools dependency or hook.
+function FR:BeginRangeWork(label)
+  local dev=_G.KHQOL_DevTools;local perf=dev and dev.Performance
+  if perf and perf.active and perf.BeginRangeWork then return perf,perf:BeginRangeWork(label) end
 end
 function FR:ParseSpell(input)
   if not KHQOL.IsPublicValue(input) then return end
@@ -47,7 +66,7 @@ function FR:ParseSpell(input)
   if not validID(resolved) then resolved=id end
   return resolved,name
 end
-function FR:ValidateReferenceSpell(input)
+function FR:ValidateReferenceSpell(input,professionRanges)
   local id,name=self:ParseSpell(input)
   if not id or not name then return nil,"주문 정보를 확인할 수 없습니다. SpellID를 확인하세요." end
   local index=self.Range:FindSpellBookIndex(id,name)
@@ -60,7 +79,7 @@ function FR:ValidateReferenceSpell(input)
   if passive==nil then passive=read(IsPassiveSpell,id) end
   if passive==true then return nil,"지속효과 주문은 사거리 기준으로 등록할 수 없습니다." end
   if validID(read(C_MountJournal and C_MountJournal.GetMountFromSpell,id)) then return nil,"탈것 주문은 등록할 수 없습니다." end
-  if professionSpell(index) then return nil,"전문기술 주문은 등록할 수 없습니다." end
+  if index and professionSpell(index,professionRanges or self:ReadProfessionSpellRanges()) then return nil,"전문기술 주문은 등록할 수 없습니다." end
   local hasRange=read((C_Spell and C_Spell.SpellHasRange) or SpellHasRange,id)
   if hasRange==false then return nil,"사거리 판정이 없는 주문입니다. 전문기술·탈것 등은 제외합니다." end
   if self.Range.PublicField(info,"isOffSpec")==true then return nil,"현재 활성화되지 않은 전문화의 주문입니다." end
@@ -71,9 +90,12 @@ function FR:ValidateReferenceSpell(input)
   return {id=id,name=name,icon=icon or "Interface\\Icons\\INV_Misc_QuestionMark"},
     hasRange==nil and "등록 가능. 사거리 지원 여부는 대상 선택 후 확인하세요." or "등록 가능."
 end
+function FR:CanRegisterReference()
+  return self.db and (self.db.displayMode=="skills" or self.Distance:HybridEnabled())
+end
 function FR:SetReferenceSpell(slot,input)
   if slot~="melee" and slot~="ranged" then return false end
-  if self.db and self.db.displayMode~="skills" then return false,"스킬 유효 거리 모드에서 기준 주문을 등록하세요." end
+  if not self:CanRegisterReference() then return false,"스킬 유효 거리 또는 자동 거리 보정 모드에서 기준 주문을 등록하세요." end
   if not KHQOL.db or not KHQOL:GetEnabled("range") then return false,"사거리 모듈을 먼저 켜세요." end
   local empty=KHQOL.IsPublicValue(input) and tostring(input or ""):match("^%s*$")
   local item,message
@@ -85,7 +107,7 @@ function FR:SetReferenceSpell(slot,input)
   self.db[slot.."SpellName"]=item and item.name or nil
   if slot=="ranged" then self.db.rangeSpellID,self.db.rangeSpellName=self.db.rangedSpellID,self.db.rangedSpellName
   elseif select(2,UnitClass("player"))=="HUNTER" then self.db.hunterMeleeSpellID,self.db.hunterMeleeSpellName=self.db.meleeSpellID,self.db.meleeSpellName end
-  self.Range:ClearActionSlotCache()
+  self.Range:ClearActionSlotCache();self.Distance:Invalidate()
   self.registrationMessage=item and ((slot=="melee" and "근거리" or "원거리").." 등록: "..item.name.." ("..item.id..")") or "등록 해제."
   if KHQOL.SaveCurrentProfile then KHQOL:SaveCurrentProfile() end
   self:RefreshDisplay(true);self:UpdateSettings()
@@ -181,6 +203,9 @@ function FR:RefreshDisplay(force)
   if state then self.Display:ShowState(state, force) else self.Display:Hide() end
 end
 
+local reachEvents={SPELLS_CHANGED=true,PLAYER_TALENT_UPDATE=true,PLAYER_EQUIPMENT_CHANGED=true,
+  SPELL_DATA_LOAD_RESULT=true,ACTIVE_TALENT_GROUP_CHANGED=true,PLAYER_SPECIALIZATION_CHANGED=true,
+  TRAIT_CONFIG_UPDATED=true,UPDATE_SHAPESHIFT_FORM=true,PLAYER_ENTERING_WORLD=true}
 function FR:OnEvent(event, ...)
   if event == "PLAYER_LOGIN" then
     self:InitializeDB(); self.Display:Create(); self.Mouseover:Initialize()
@@ -189,13 +214,12 @@ function FR:OnEvent(event, ...)
     if self.TryAttachSpellBook then self:TryAttachSpellBook() end
   else
     if event=="GET_ITEM_INFO_RECEIVED" or event=="ITEM_DATA_LOAD_RESULT" then self:QueueRangeItemEvent(...);return end
-    if event == "SPELLS_CHANGED" or event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR"
-      or event=="PLAYER_TALENT_UPDATE" or event=="PLAYER_EQUIPMENT_CHANGED" then
-      self.Range:ClearActionSlotCache()
-      if self.RefreshSpellBookPanel then self:RefreshSpellBookPanel(true) end
-    end
-    if event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" or event=="PLAYER_EQUIPMENT_CHANGED"
-      or event=="SPELL_DATA_LOAD_RESULT" then self.Distance:Invalidate() end
+    local bookChanged=event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" or event=="PLAYER_EQUIPMENT_CHANGED"
+    local actionsChanged=event=="ACTIONBAR_SLOT_CHANGED" or event=="ACTIONBAR_PAGE_CHANGED" or event=="UPDATE_BONUS_ACTIONBAR"
+    if reachEvents[event] then
+      self.Range:ClearActionSlotCache();self.Distance:InvalidateSpells();self.Distance:InvalidateMeleeEligibility();self.Distance:QueueReachRefresh()
+    elseif actionsChanged then self.Range:ClearActionSlotCache(true) end
+    if (bookChanged or actionsChanged) and self.RefreshSpellBookPanel then self:RefreshSpellBookPanel(bookChanged) end
     if event=="PLAYER_TARGET_CHANGED" or event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
       self.distanceState=nil;self.Display:Hide()
     end
@@ -220,7 +244,7 @@ eventFrame:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
 eventFrame:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
-for _,name in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_TALENT_UPDATE","GET_ITEM_INFO_RECEIVED","ITEM_DATA_LOAD_RESULT","SPELL_DATA_LOAD_RESULT"}) do
+for _,name in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_TALENT_UPDATE","GET_ITEM_INFO_RECEIVED","ITEM_DATA_LOAD_RESULT","SPELL_DATA_LOAD_RESULT","ACTIVE_TALENT_GROUP_CHANGED","PLAYER_SPECIALIZATION_CHANGED","TRAIT_CONFIG_UPDATED","UPDATE_SHAPESHIFT_FORM","PLAYER_ENTERING_WORLD"}) do
   pcall(eventFrame.RegisterEvent,eventFrame,name)
 end
 eventFrame:SetScript("OnEvent", function(_, event, ...) FR:OnEvent(event, ...) end)
@@ -231,7 +255,11 @@ local function updateRange(_, delta)
   elapsed = elapsed + delta
   if elapsed < 0.08 then return end
   elapsed = 0
-  if FR.db then FR:RefreshDisplay() end
+  if FR.db then
+    FR:RefreshDisplay()
+    -- Numeric refresh already synchronizes polling, including preview expiry.
+    if FR.db.displayMode=="distance" then return end
+  end
   FR:SyncUpdates()
 end
 
@@ -241,13 +269,14 @@ function FR:SyncUpdates()
   local target=KHQOL.PublicCall(UnitExists,"target")==true
   local hover=self.db.mouseover.enabled and KHQOL.PublicCall(UnitExists,"mouseover")==true
   local testing=self.testState and GetTime()<self.testUntil
-  local updating=enabled and (target or hover or testing)
+  local updating=enabled and (target or hover or testing or self.Distance:HintPreviewActive())
   local callback=updating and updateRange or nil
   if eventFrame:GetScript("OnUpdate")~=callback then elapsed=0;eventFrame:SetScript("OnUpdate",callback) end
 end
 FR.updateFrame=eventFrame
 
 function FR:SetEnabled(enabled)
+  if not enabled then self.Distance.hintPreview=nil;self.Distance:CancelReachRefresh() end
   if enabled and self.TryAttachSpellBook then self:TryAttachSpellBook() end
   if self.SyncSpellBook then self:SyncSpellBook(enabled) end
   if not enabled and self.Mouseover then self.Mouseover:Hide() end
@@ -269,5 +298,6 @@ SlashCmdList.FRANGE = function(message)
   elseif command == "unlock" then FR:ToggleLock(false)
   elseif command == "reset" then FR:ResetDB(); FR:Print("Character settings reset.")
   elseif command == "api" then FR.Range:DescribeAPI()
+  elseif command == "melee" then FR.Distance:DescribeMeleeHint()
   else FR:Print("/frange, /frange test, /frange lock, /frange unlock, /frange reset, /frange api") end
 end

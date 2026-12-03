@@ -34,5 +34,18 @@ N:Register({module="range",section="마우스오버 거리 측정"},"마우스�
 for _,title in ipairs({"근접 최대","원거리 무기 데드존 최소","원거리 무기 데드존 최대","원거리 최소","원거리 최대"}) do
   N:Register({module="range",section="거리 색상"},title,"숫자 거리 구간")
 end
-N:Register({module="range",section="대상 거리"},"거리 단위","m yd 미표시 숫자")
+N:Register({module="range",section="대상 거리"},"거리 단위","미터 단위 글자 표시 숫자")
 N:Register({module="range",section="대상 거리"},"거리 구간 간격","원거리 최대 정수 기준 구간 27~30 31~34")
+N:Register({module="range",section="대상 거리"},"고정 구간 표시")
+
+N:Register({module="range",section="대상 거리"},"등록 스킬로 거리 보정","혼합 측정 특성 30 33 36 미터 사거리 자동 경계")
+N:Register({module="range",section="대상 거리"},"근접 기본공격 거리 안내","붙어 근접 자동공격 사거리")
+N:Register({module="range",section="대상 거리"},"근접 거리 안내 문구","붙어 근접 자동공격 사거리")
+
+for _,title in ipairs({"근접 안내 위치 기준","근접 안내 X 위치","근접 안내 Y 위치","근접 안내 색상","근접 안내 위치 초기화"}) do
+  N:Register({module="range",section="대상 거리"},title,"붙어 근접 기본공격 안내 분리 위치 색상")
+end
+
+N:Register({module="range",section="대상 거리"},"근접 안내 미리보기","붙어 설정 위치 색상 미리보기 전투 중 안내")
+
+N:Register({module="range",section="대상 거리"},"근접 안내 글자 크기","붙어 안내 크기 폰트 미리보기")

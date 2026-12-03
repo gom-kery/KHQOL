@@ -3,6 +3,16 @@
 local _,K=...
 local N,R=K.UI.SettingsNavigation,K.UI.SettingsRegistry
 local controls={
+  {route={module="buffReminder",screen="buff",section="버프 등록"},title="약초 찾기",id="buffReminder//////버프 등록/약초 찾기"},
+  {route={module="buffReminder",screen="buff",section="버프 등록"},title="광물 찾기",id="buffReminder//////버프 등록/광물 찾기"},
+  {route={module="basicUI",screen="nativeAlerts",section="세계 새로고침 알림",scope="계정 공용"},title="세계 새로고침 알림",id="basicUI//////세계 새로고침 알림/세계 새로고침 알림",searchAliases="세계 새로고침 Shard Transfer"},
+  -- Existing controls are the representatives; IDs remain their original IDs.
+  {route={module="basicUI",screen="basic"},title="토템바 크기",id="basicUI///////토템바 크기",searchLabel="토템바",searchAliases="토템 totem"},
+  {route={module="basicUI",screen="nativeAlerts",section="주사위 굴림",scope="계정 공용"},title="주사위 굴림 외형 변경",id="basicUI//////주사위 굴림/주사위 굴림 외형 변경",searchLabel="주사위 굴림",searchAliases="전리품 주사위 loot roll"},
+  {route={module="basicUI",screen="nativeAlerts",section="알림",scope="계정 공용"},title="기본 알림 위치·크기 변경",id="basicUI//////알림/기본 알림 위치·크기 변경",searchLabel="도안·아이템 획득 알림",searchAliases="아이템 습득 도안 획득 loot recipe"},
+  {route={module="buffReminder",screen="buff",section="알림 모양"},title="버프 종료 사전 알림",id="buffReminder//////알림 모양/버프 종료 사전 알림"},
+  {route={module="convenienceParty",screen="party",section="파티 굴림 규칙"},title="굴림 규칙 프리셋",id="convenienceParty//////파티 굴림 규칙/굴림 규칙 프리셋"},
+  {route={module="range",screen="range",section="대상 거리"},title="고정 구간 표시",id="range//////대상 거리/고정 구간 표시"},
   {route={["module"]="convenienceChat",["screen"]="chat"},title="말머리 사용",id="convenienceChat///////말머리 사용"},
   {route={["module"]="generalConvenience",["screen"]="communication"},title="기본 대화창 편의",id="generalConvenience///////기본 대화창 편의"},
   {route={["module"]="generalConvenience",["screen"]="communication",["section"]="버프 알림"},title="버프 알림",id="generalConvenience//////버프 알림/버프 알림"},
@@ -37,7 +47,7 @@ local controls={
   {route={["module"]="objectHighlight",["screen"]="highlight",["section"]="채집 오브젝트 강조"},title="채집 오브젝트 강조 사용",id="objectHighlight//////채집 오브젝트 강조/채집 오브젝트 강조 사용"},
   {route={["module"]="range",["screen"]="range",["section"]="마우스오버 거리 측정"},title="마우스오버 거리 측정 사용",id="range//////마우스오버 거리 측정/마우스오버 거리 측정 사용"},
 }
-local noScreen={chat=true,communication=true,weaponGuide=true,party_frames=true,highlight=true}
+local noScreen={modules=true,chat=true,communication=true,weaponGuide=true,party_frames=true,highlight=true}
 local function copy(t) local p={};for k,v in pairs(t or {}) do p[k]=v end;return p end
 function N:BuildFeatureSearch()
   if self.searchEntryRoles or not R.screens then return end
@@ -63,19 +73,26 @@ function N:BuildFeatureSearch()
   for _,spec in ipairs(controls) do
     local view=R.screens[spec.route.screen]
     if view and K.ModuleRegistry.entries[spec.route.module] then
-      entry(copy(spec.route),spec.title,"feature",spec.id,spec.id)
+      local item=entry(copy(spec.route),spec.title,"feature",spec.id,spec.id)
+      local role=self.searchEntryRoles[item.id]
+      role.searchLabel=spec.searchLabel;role.searchAliases=spec.searchAliases
+      self:Register(item.route,spec.title)
     end
   end
-  -- Preserve genuine module/general ON/OFF entries. Navigation-only duplicates
-  -- and the layout glyph are still present in the management UI, not in search.
-  for _,group in ipairs(R.moduleGroups) do
-    for _,spec in ipairs(group.items) do
-      if not spec.navigationOnly then
-        local title=spec.logicalTitle or spec[2]
-        local route={module="general",screen="modules",
-          section=spec.logicalSection or group.title,displaySection=group.title,
-          logicalLabel=title,displayLabel=spec[2]}
-        entry(route,title,"usage",spec[1])
+  -- Management toggles remain in their real UI, not search results. Add old
+  -- module menu names to existing real settings representatives instead.
+  local preferred={chat="convenienceChat///////말머리 사용",communication="generalConvenience///////기본 대화창 편의",
+    highlight="objectHighlight//////채집 오브젝트 강조/채집 오브젝트 강조 사용",
+    weaponGuide="tooltip//////표시 정보/무기 전문가 정보"}
+  for _,screenID in ipairs(R.screenOrder) do
+    local view=R.screens[screenID]
+    local id=preferred[screenID] or "search.screen."..screenID
+    local item=self.items[id];local role=self.searchEntryRoles[id]
+    if item and role and view.key and R.defaultScreens[view.key]==screenID then
+      local meta=R.modules[view.key]
+      if meta then
+        role.searchAliases=(role.searchAliases or "").." "..meta.title
+        self:Register(item.route,item.logicalTitle)
       end
     end
   end

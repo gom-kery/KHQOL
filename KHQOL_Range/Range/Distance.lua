@@ -5,24 +5,42 @@ FR.Distance=D
 local call,number=K.PublicCall,K.IsPublicNumber
 local boolean=FR.Range.ReadBoolean
 local field=FR.Range.PublicField
-local metersPerYard=.9144
+local metersPerYard=1 -- Native game-distance numbers are presented as metres.
 D.metersPerYard=metersPerYard
 
 function D:Invalidate(itemsOnly)
+  self.items=nil;self.itemChecks=nil
+  if not itemsOnly then self:InvalidateSpells() end
+end
+
+function D:InvalidateSpells()
+  self.spells=nil;self.referenceReach=nil
+end
+function D:InvalidateItems(ids)
   self.items=nil
-  if not itemsOnly then self.spells=nil end
+  if self.itemChecks then for id in pairs(ids) do self.itemChecks[id]=nil end end
 end
 
 function D:BuildItems()
+  local perf,stamp=FR:BeginRangeWork("BuildItems")
+  self.itemChecks=self.itemChecks or {}
   local item=C_Item
   self.items={friend={},harm={}}
   for relation,tiers in pairs(FR.distanceItems) do
     for yards,ids in pairs(tiers) do
       local probes={}
       for _,id in ipairs(ids) do
-        local cached=boolean(item and item.IsItemDataCachedByID,id)
-        if cached==nil then cached=type(call(item and item.GetItemInfo or GetItemInfo,id))=="string" end
-        if cached and boolean(item and item.ItemHasRange or ItemHasRange,id)==true then
+        local ready=self.itemChecks[id]
+        local cached
+        if ready==nil then
+          cached=boolean(item and item.IsItemDataCachedByID,id)
+          if cached==nil then cached=type(call(item and item.GetItemInfo or GetItemInfo,id))=="string" end
+          if cached then
+            ready=boolean(item and item.ItemHasRange or ItemHasRange,id)
+            if ready~=nil then self.itemChecks[id]=ready end
+          end
+        else cached=true end
+        if ready==true then
           probes[#probes+1]=id
           if #probes==2 then break end
         elseif not cached and not self.requested[id] then
@@ -34,27 +52,28 @@ function D:BuildItems()
     end
     table.sort(self.items[relation],function(a,b) return a.yards<b.yards end)
   end
+  if perf then perf:EndRangeWork("BuildItems",stamp) end
 end
 
 function D:BuildSpells()
+  local perf,stamp=FR:BeginRangeWork("BuildSpells")
   local spells={friend={},harm={}}
   for _,option in ipairs(FR:GetBookCandidates()) do
     local id=option.value
-    local info=call(C_Spell and C_Spell.GetSpellInfo,id)
-    local minimum,maximum=field(info,"minRange"),field(info,"maxRange")
-    if not number(minimum) or not number(maximum) then
-      local _,_,_,_,lo,hi=call(GetSpellInfo,id)
-      minimum,maximum=lo,hi
-    end
+    local reach=self:ReadSpellReach(id,option.text)
+    local minimum,maximum=reach and reach.lower,reach and reach.upper
+    local selected=FR.db.rangedSpellID or FR.db.rangeSpellID
+    if self:HybridEnabled() and id==selected then reach=nil;minimum=nil;maximum=nil end
     -- Zero-range/next-swing spells do not provide a numeric reach radius.
     if number(minimum) and number(maximum) and minimum>=0 and maximum>minimum and maximum<=200 then
       local relation
       if boolean(C_Spell and C_Spell.IsSpellHarmful or IsHarmfulSpell,id)==true then relation="harm"
       elseif boolean(C_Spell and C_Spell.IsSpellHelpful or IsHelpfulSpell,id)==true then relation="friend" end
-      if relation then spells[relation][#spells[relation]+1]={id=id,name=option.text,lower=minimum,upper=maximum} end
+      if relation then spells[relation][#spells[relation]+1]={id=reach.id,name=reach.name,lower=minimum,upper=maximum} end
     end
   end
   self.spells=spells
+  if perf then perf:EndRangeWork("BuildSpells",stamp) end
 end
 
 function D:Actual(unit)
@@ -83,6 +102,7 @@ local function coherent(result)
 end
 
 function D:Bounds(unit,relation)
+  local perf,stamp=FR:BeginRangeWork("Bounds")
   if not self.items then self:BuildItems() end
   if not self.spells then self:BuildSpells() end
   local result={kind="range",lower=0,lowerOpen=false,source="range checks"}
@@ -100,7 +120,7 @@ function D:Bounds(unit,relation)
   end
   local minimumSpells={}
   for _,probe in ipairs(self.spells[relation] or {}) do
-    local name=FR.Range:GetSpellInfo(probe.id)
+    local name=probe.name
     local within=FR.Range:IsSpellInRange(probe.id,name,unit)
     if within==true then
       known=true;lower(result,probe.lower,false);upper(result,probe.upper,false)
@@ -113,9 +133,11 @@ function D:Bounds(unit,relation)
   -- far. Only independent bounds can remove one side of that disjunction.
   for _,probe in ipairs(minimumSpells) do
     if result.lower and result.lower>=probe.lower then lower(result,probe.upper,true);known=true
-    elseif result.upper and result.upper<=probe.upper then upper(result,probe.lower,false);known=true end
+    elseif result.upper and result.upper<=probe.upper then upper(result,probe.lower,true);known=true end
   end
-  if not known or not coherent(result) then return {kind="unknown"} end
+  if self:ApplyReference(result,unit) then known=true end
+  if not known or not coherent(result) then result={kind="unknown"} end
+  if perf then perf:EndRangeWork("Bounds",stamp) end
   return result
 end
 
@@ -143,11 +165,11 @@ function D:IsBeyond(result)
 end
 
 function D:DisplayCap()
-  return math.max(45,math.min(80,math.floor(FR.db.distance.maxMeters/(FR.db.distance.unit=="yd" and metersPerYard or 1)+.5)))
+  return math.max(45,math.min(80,math.floor(FR.db.distance.maxMeters+.5)))
 end
 
 function D:Multiplier()
-  return FR.db.distance.unit=="m" and metersPerYard or 1
+  return metersPerYard
 end
 
 function D:SpellReference(slot,unit)
@@ -175,7 +197,7 @@ function D:SpellReferenceText(unit)
   for _,entry in ipairs({{"melee","근접"},{"ranged","원거리"}}) do
     local info=self:SpellReference(entry[1],unit)
     if info then
-      local maximum=info.maximum and (" 최대 "..(info.maximum~=math.floor(info.maximum) and "~" or "")..math.ceil(info.maximum).."yd") or " 최대 미확인"
+      local maximum=info.maximum and (" 최대 "..string.format("%.0f",info.maximum*metersPerYard).."m") or " 최대 미확인"
       local state=info.within==true and "안" or info.within==false and "밖" or "미확인"
       local color=info.within==true and "4dff66" or info.within==false and "ff4545" or "cccccc"
       parts[#parts+1]="|cff"..color..entry[2]..maximum.." · "..state.."|r"
@@ -187,12 +209,12 @@ end
 function D:FrameHeight(size) return size+16 end
 
 function D:ThresholdValue(key)
-  return math.floor(FR.db.distance.thresholds[key]*self:Multiplier()+.5)
+  return math.floor(self:EffectiveThresholds()[key]*self:Multiplier()+.5)
 end
 
 function D:ReferenceState(result)
   if not result or result.kind=="unknown" then return "unknown" end
-  local maximum=FR.db.distance.thresholds.rangedMax
+  local maximum=self:EffectiveThresholds().rangedMax
   if result.kind=="exact" then return result.value<=maximum and "inside" or "outside" end
   if result.upper and result.upper<=maximum then return "inside" end
   if result.lower and (result.lower>maximum or result.lower==maximum and result.lowerOpen) then return "outside" end
@@ -210,17 +232,55 @@ function D:DisplayBounds(result)
   -- Never choose one small bin when the API spans two or more bins.
   local low=lo and math.max(0,maximum+1+math.floor((math.floor(lo*multiplier+1e-7)-(maximum+1))/step)*step)
   local high=hi and maximum+math.ceil((math.ceil(hi*multiplier-1e-7)-maximum)/step)*step
-  if hi and hi<=cfg.thresholds.nearMax then high=math.min(high,self:ThresholdValue("nearMax")) end
+  if hi and hi<=self:EffectiveThresholds().nearMax then high=math.min(high,self:ThresholdValue("nearMax")) end
   return low,high
 end
 
+-- Read the existing editable boundaries. Never change measurement/color data.
+function D:FixedDisplayBounds(result,unitToken)
+  local cfg=FR.db.distance
+  if not cfg.fixedBuckets or FR.db.displayMode~="distance" or cfg.measurement~="auto" or cfg.format~="range"
+    or unitToken and unitToken~="target" then return end
+  local lo,hi,open=result.lower,result.upper,result.lowerOpen
+  if result.kind=="exact" then lo,hi,open=result.value,result.value,false
+  elseif result.kind~="range" then return end
+  lo=lo or 0
+  if not number(lo) or lo<0 or hi~=nil and (not number(hi) or hi<lo or hi==lo and (open or result.upperOpen)) then return end
+  local cap=self:DisplayCap()/self:Multiplier()
+  local t=self:EffectiveThresholds()
+  local boundaries={0}
+  local function add(value)
+    if number(value) and value>0 and value<=cap then boundaries[#boundaries+1]=value end
+  end
+  add(t.nearMax);add(t.rangedMin);add(t.rangedMax)
+  if FR.db.deadZoneEnabled and FR.Range:UsesRangedWeapon()==true then add(t.deadMin);add(t.deadMax) end
+  for _,row in ipairs(cfg.colorRanges or {}) do if row.enabled then local a,b=self:ColorEdges(row);add(a);add(b) end end
+  add(cap);table.sort(boundaries)
+  local unique={}
+  for _,v in ipairs(boundaries) do if unique[#unique]~=v then unique[#unique+1]=v end end
+  local lower,upper
+  for i=2,#unique do
+    local edge=unique[i]
+    if not lower and (lo<edge or lo==edge and not open) then lower=unique[i-1] end
+    if hi and not upper and hi<=edge then upper=edge end
+  end
+  lower=lower or cap
+  -- A cross-boundary estimate uses the union of touched bins, not its midpoint.
+  return lower*self:Multiplier(),upper and upper*self:Multiplier() or nil,not upper
+end
+local function fixedLabel(value) return string.format("%.0f",value) end
 function D:Format(result,unitToken)
   if not result or result.kind=="unknown" then return "-" end
   if result.self then return "0" end
   local cfg=FR.db.distance
-  local unit=cfg.showUnit and (" "..cfg.unit) or ""
+  local unit=cfg.showUnit and " m" or ""
   local cap=self:DisplayCap()
   if self:IsBeyond(result) then return tostring(cap).."+"..unit end
+  local fixedLo,fixedHi,fixedBeyond=self:FixedDisplayBounds(result,unitToken)
+  if fixedLo then
+    if fixedHi then return fixedLabel(fixedLo).."~"..fixedLabel(fixedHi)..unit end
+    return fixedLabel(fixedLo).."~"..fixedLabel(cap).."+"..unit
+  end
   local text
   if result.kind=="exact" and cfg.format=="single" then
     local value=result.value*self:Multiplier()
@@ -254,7 +314,7 @@ function D:ColorKey(result,unit)
   if result.kind=="exact" then lo,hi=result.value,result.value
   else lo,hi,loOpen,hiOpen=result.lower,result.upper,result.lowerOpen,result.upperOpen end
   unit=unit or "target"
-  local t=FR.db.distance.thresholds
+  local t=self:EffectiveThresholds()
   if hi and hi<=t.nearMax then return "near" end
   if self:IsBeyond(result) then return "far" end
   local weapon=FR.Range:UsesRangedWeapon()==true and boolean(UnitCanAttack,"player",unit)==true
@@ -276,7 +336,7 @@ function FR:SetDisplayMode(mode)
   self:RefreshDisplay(true);self:UpdateSettings()
 end
 
--- Thresholds stay in yards; edits use the currently selected measurement unit.
+-- Thresholds use native game-distance numbers, presented as integer metres.
 function D:SetThreshold(key,value)
   local n=tonumber(value)
   if not number(n) or n~=math.floor(n) or n<0 or n>200 then return false,"0~200 범위의 정수를 입력하세요." end
@@ -310,12 +370,47 @@ function D:BuildSettings(panel)
     changed();FR:UpdateSettings()
   end)
   b:Dropdown("거리 형식",{{value="range",text="범위"},{value="single",text="단일 값"}},get("format"),set("format"))
-  b:Dropdown("거리 단위",{{value="m",text="m"},{value="yd",text="yd"},{value="none",text="미표시"}},
-    function() return cfg().showUnit and cfg().unit or "none" end,function(value)
-      cfg().showUnit=value~="none"
-      if value~="none" then cfg().unit=value;FR:NormalizeDistanceIntegers() end
-      changed();FR:UpdateSettings()
-    end)
+  local fixed=b:Checkbox("고정 구간 표시",get("fixedBuckets"),set("fixedBuckets"),function()
+    return targetNumeric() and cfg().measurement=="auto" and cfg().format=="range"
+  end)
+  UI:AttachTooltip(fixed,"고정 구간 표시","대상 거리·자동·범위에서 아래 거리 색상의 기본/사용자 구간 경계를 정수로 표시합니다. 여러 구간에 걸친 추정은 해당 구간 전체를 포함해 표시합니다. 색상·공격 가능 판정은 바꾸지 않습니다.")
+  local hybrid=b:Checkbox("등록 스킬로 거리 보정",function() return cfg().hybridSpell~=false end,function(v)
+    cfg().hybridSpell=v;D:Invalidate();changed();FR:UpdateSettings()
+  end,function() return cfg().measurement=="auto" end)
+  UI:AttachTooltip(hybrid,"등록 스킬로 거리 보정","원거리 판정 주문의 사거리 안·밖과 기존 거리 추정을 함께 사용합니다. 특성 변경 시 스킬 최대 사거리와 연결된 표시 경계를 자동 갱신합니다. 판정 불가는 기존 추정을 유지합니다.")
+  self.hybridLabel=b:Description(self:HybridText(),true)
+  local meleeHint=b:Checkbox("근접 기본공격 거리 안내",get("meleeHint"),set("meleeHint"),targetNumeric)
+  UI:AttachTooltip(meleeHint,"근접 기본공격 거리 안내","전투 중 공격 가능한 살아 있는 대상이 근접 기본공격 사거리 밖으로 확인되면 별도 안내 문구를 표시합니다. 기본공격의 사거리 판정을 얻지 못하면 표시하지 않습니다.")
+  local dungeon=b:Checkbox("근접 안내를 던전에서만 표시",get("meleeHintDungeonOnly"),set("meleeHintDungeonOnly"),targetNumeric)
+  UI:AttachTooltip(dungeon,"근접 안내를 던전에서만 표시","켜면 인스턴스 던전·공격대에서만 표시합니다. 전장·투기장·야외는 제외합니다. 기본 OFF입니다.")
+  b:Description("도적·전사, 보호·징벌 성기사, 고양 주술사, 표범/곰으로 변신한 야성 드루이드만 실전 안내 대상입니다. 특성 미투자·동률·조회 실패 시 표시하지 않습니다. 미리보기는 직업·특성·장소와 별개입니다.")
+  local preview=b:Checkbox("근접 안내 미리보기",function() return D:HintPreviewActive() end,function(v)
+    D:SetHintPreview(v,panel);FR:UpdateSettings()
+  end,targetNumeric)
+  UI:AttachTooltip(preview,"근접 안내 미리보기","이 설정이 보이는 동안 전투·대상·사거리와 관계없이 현재 문구/위치/색상으로 안내를 보여줍니다. 설정을 닫거나 다른 화면/프로필로 바꾸면 종료합니다. 실전 안내 켜짐/꺼짐 설정은 바꾸지 않습니다.")
+  panel:HookScript("OnHide",function() D:EndHintPreview(panel) end)
+  local function hintEnabled() return targetNumeric() and (cfg().meleeHint or D:HintPreviewActive()) end
+  b:Flush()
+  b:Edit("근접 거리 안내 문구",get("meleeHintText"),function(v) D:SetMeleeHintText(v) end,hintEnabled)
+  local cx,cy=b:Cell("field",2,UI.Theme.ColorRowHeight)
+  local function hintColor() return unpack(cfg().meleeHintColor) end
+  local function setHintColor(r,g,bl,a) cfg().meleeHintColor={r,g,bl,a or 1};changed() end
+  local color=UI:CreateColorPicker(panel,"근접 안내 색상",cx,cy,hintColor,setHintColor,hintEnabled)
+  UI.SettingsNavigation:Attach(panel,color,"근접 안내 색상",hintColor,setHintColor,hintEnabled)
+  b:Flush()
+  b:Slider("근접 안내 글자 크기",12,60,1,function() return D:HintFontSize() end,set("meleeHintSize"),function(v) return v.." px" end,hintEnabled)
+  local anchor=b:Dropdown("근접 안내 위치 기준",{{value="distance",text="거리 표시 기준"},{value="screen",text="화면 중앙 기준"}},get("meleeHintAnchor"),set("meleeHintAnchor"),hintEnabled)
+  UI:AttachTooltip(anchor,"근접 안내 위치 기준","거리 표시 기준은 숫자를 따라 이동합니다. 화면 중앙 기준은 거리 숫자 위치와 독립적으로 배치합니다. X·Y 값은 선택한 기준으로부터의 위치입니다.")
+  b:Flush()
+  b:Slider("근접 안내 X 위치",-3000,3000,1,get("meleeHintX"),set("meleeHintX"),nil,hintEnabled)
+  b:Slider("근접 안내 Y 위치",-3000,3000,1,get("meleeHintY"),set("meleeHintY"),nil,hintEnabled)
+  b:Flush()
+  b:Button("근접 안내 위치 초기화",function()
+    cfg().meleeHintAnchor="distance";cfg().meleeHintX=0;cfg().meleeHintY=-36;changed();FR:UpdateSettings()
+  end,nil,hintEnabled)
+  b:Dropdown("거리 단위",{{value="m",text="미터 (m)"}},function() return "m" end,function() end,function() return false end)
+  b:Checkbox("거리 단위 글자 표시",get("showUnit"),set("showUnit"))
+  b:Description("게임 거리 숫자를 그대로 미터로 표시합니다. 야드 환산은 하지 않으며, m 글자를 숨겨도 같은 미터 구간을 사용합니다.",true)
   b:Slider("거리 구간 간격",1,10,1,get("bucketSize"),set("bucketSize"),function(v) return tostring(v) end)
   b:Slider("단일 값 표시 간격",1,5,1,get("singleStep"),set("singleStep"),tostring,function() return cfg().format=="single" end)
   b:Description("1단위 측정은 '정확한 거리만'을 선택하세요. 게임이 정확한 거리를 공개하지 않는 대상은 -로 표시합니다. 자동 모드의 ~는 구간 추정이며 중간 거리를 임의로 만들지 않습니다.",true)
@@ -323,11 +418,6 @@ function D:BuildSettings(panel)
   b:Slider("최대 표시 거리 (45~80m)",45,80,5,get("maxMeters"),set("maxMeters"),function(v) return string.format("%.0f m",v) end)
   b.cells[#b.cells].visible=function() return cfg().unit=="m" end
   b:Flush()
-  b:Slider("최대 표시 거리 (45~80yd)",45,80,5,
-    function() return math.floor(cfg().maxMeters/metersPerYard+.5) end,
-    function(v) cfg().maxMeters=v*metersPerYard;changed() end,
-    function(v) return string.format("%.0f yd",v) end)
-  b.cells[#b.cells].visible=function() return cfg().unit=="yd" end
   b:Slider("거리 글자 크기",20,40,1,get("size"),set("size"),function(v) return v.." px" end,targetNumeric)
   b:PositionLock("거리 위치 잠금",get("locked"),set("locked"),targetNumeric)
   b:Slider("거리 X 위치",-3000,3000,1,get("x"),set("x"),nil,targetNumeric)
@@ -351,7 +441,7 @@ function D:BuildSettings(panel)
     local enabled=key=="dead" and function() return FR.Range:UsesRangedWeapon()==true end or nil
     for _,fieldKey in ipairs({first,second}) do
       local function valueText()
-        return tostring(D:ThresholdValue(fieldKey))
+        return tostring(math.floor(cfg().thresholds[fieldKey]*D:Multiplier()+.5))
       end
       local input=UI:CreateEditBox(row,0,0,70,valueText,function(value)
         if tonumber(value)==tonumber(valueText()) then return end
@@ -408,8 +498,12 @@ function D:BuildSettings(panel)
 end
 
 function D:UpdateMeasurementLabel(result)
+  if self.hybridLabel and self.hybridLabel:IsVisible() then
+    local message=self:HybridText()
+    if self.hybridLabel:GetText()~=message then self.hybridLabel:SetText(message) end
+  end
   local label=self.measurementLabel
-  if not label then return end
+  if not label or not label:IsVisible() then return end
   local text="현재 대상: 확인 불가"
   if result and result.kind=="exact" then text="현재 대상: 정확한 거리 · 설정한 표시 간격 적용"
   elseif result and result.reason=="exact-unavailable" then text="현재 대상: 1단위 측정 불가 · 정확한 거리 비공개/미지원"

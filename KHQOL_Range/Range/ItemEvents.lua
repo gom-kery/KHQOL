@@ -11,14 +11,17 @@ function R:RangeItemEventRelevant(id)
   return self.rangeItemIDs[id]==true
 end
 function R:QueueRangeItemEvent(id)
-  if not self:RangeItemEventRelevant(id) or self.itemDataQueued and self.itemDataQueued.profile==K.profileGeneration then return end
-  local ticket={profile=K.profileGeneration}
+  if not self:RangeItemEventRelevant(id) then return end
+  if not K:GetEnabled("range") then self.Distance:InvalidateItems({[id]=true});return end
+  local pending=self.itemDataQueued
+  if pending and pending.profile==K.profileGeneration then pending.ids[id]=true;return end
+  local ticket={profile=K.profileGeneration,ids={[id]=true}}
   self.itemDataQueued=ticket
   C_Timer.After(.1,function()
     if R.itemDataQueued~=ticket then return end
     R.itemDataQueued=nil
     if ticket.profile~=K.profileGeneration or not R.db or not K:GetEnabled("range") then return end
-    R.Distance:Invalidate(true)
+    R.Distance:InvalidateItems(ticket.ids)
     R:RefreshDisplay()
     local dead=R.Distance.thresholdControls and R.Distance.thresholdControls.dead
     if dead and R.Settings.panel and R.Settings.panel:IsVisible() then

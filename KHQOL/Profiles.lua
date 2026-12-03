@@ -28,7 +28,7 @@ local installDefaults = {
     general = {autoConfirmDestroy=true,chatEnhancement=true,autoSellJunk=true,
       autoRepair=true,declinePartyInvites=false,declineGuildInvites=false,chatAutoGreeting=false},
     modules = {
-      generalConvenience = {partyButton={enabled=true}},
+      generalConvenience = {partyButton={enabled=true},questRewardBestPrice=true},
       castBar = {behavior={hideBlizzard=true},icon={enabled=true},
         spellName={enabled=true},castTime={enabled=true}},
       environmentTimer = {style="hud",timers={BREATH=true}},
@@ -263,6 +263,8 @@ function KHQOL:LoadProfileSettings(profile)
   for key,value in pairs(self.db.enabled or {}) do
     if not installed(key) and not optionalFrames[key] and savedEnabled[key]==nil then savedEnabled[key]=copy(value) end
   end
+  local range=self.modules.range
+  if range and range.MigrateMetreSettings then range:MigrateMetreSettings(profile.legacy and profile.legacy.range) end
   KHQOL.MergeDefaults(profile,self:MakeDefaultProfile(true))
   local settings=profile.settings
   clearRetiredOptions(settings)

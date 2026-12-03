@@ -39,7 +39,7 @@ function Food:Settings(b)
         preview.icon:SetTexture(info and info.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         return math.max(38,summary:GetStringHeight()+10)
     end)
-    b:Description("잠긴 음식 아이콘을 좌클릭해 사용합니다. 자동 선택은 확인된 처치 경험치 5% 음식만 고릅니다. 실제 섭취 진행은 기본 포만감 아이콘에 표시합니다.",true)
+    b:Description("포만감이 없거나 설정한 만료 전 알림 시간에 도달하면 음식 아이콘을 표시합니다. 비전투·위치 잠금 상태에서 좌클릭해 사용합니다. 자동 선택은 확인된 처치 경험치 5% 음식만 고릅니다. 실제 섭취 진행은 기본 포만감 아이콘에 표시합니다.",true)
     if F.settings then F.settings.foodSummary=summary;F.settings.foodIcon=preview.icon end
 end
 function Food:Render(frame,alert)

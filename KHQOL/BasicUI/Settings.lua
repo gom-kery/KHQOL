@@ -7,6 +7,7 @@ function KHQOL.modules.basicUI:BuildSettings(parent,y,screen)
   local function db() return M:GetDB() end
   l:Description("전투 중 변경은 전투 종료 후 적용합니다.",function() return M.pending==true end)
   if screen~="nativeAlerts" then
+  M:BuildTotemSettings(l)
   l:Section("가방·메뉴바")
   -- Shared builder fields use two columns and refresh preserves their width.
   local f=CreateFrame("Frame",nil,l.page); f:SetWidth(parent:GetWidth())

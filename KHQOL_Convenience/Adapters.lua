@@ -27,10 +27,11 @@ do local spec=R.entries.generalConvenience
     local targets=m:BagTrashPositionTarget()
     m.buffThanks:AddPositionTarget(targets)
     m.partyControl:AddPositionTarget(targets)
+    K.modules.chatAutomation.partyRules:AddBarPositionTarget(targets)
     return targets
   end
-  spec.dragFrames=function(m) return {m.trashButton,m.partyControl.button} end
-  spec.finishDrags=function(m) m.buffThanks:FinishDrag() end
+  spec.dragFrames=function(m) return {m.trashButton,m.partyControl.button,K.modules.chatAutomation.partyRules.bar} end
+  spec.finishDrags=function(m) m.buffThanks:FinishDrag();K.modules.chatAutomation.partyRules:FinishBarDrag() end
 end
 do local spec=R.entries.chatEnhancement
   spec.applyProfile=function(m,K)

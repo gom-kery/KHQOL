@@ -439,7 +439,10 @@ function FBR:IsDisplayModeActive(buff)
 end
 
 function FBR:GetThreshold()
-    return tonumber(ForeverBuffReminderDB.thresholdSeconds) or self.DEFAULT_THRESHOLD
+    local value=ForeverBuffReminderDB.thresholdSeconds
+    if not KHQOL.IsPublicValue(value) then return self.DEFAULT_THRESHOLD end
+    value=tonumber(value)
+    return KHQOL.IsPublicNumber(value) and value or self.DEFAULT_THRESHOLD
 end
 
 function FBR:RefreshAlerts()
@@ -508,8 +511,9 @@ function FBR:RefreshAlerts()
                 end
             end
         end
-        local food=self.Food:Alert(self.auraBatch)
+        local food=self.Food:Alert(self.auraBatch,scheduleAt)
         self:AppendCommonAlerts(alerts,food,self.auraBatch,scheduleAt)
+        self:AppendGatheringAlerts(alerts)
         if self.Sleep then self.Sleep:Update(self.auraBatch,scheduleAt) end
         self.auraBatch=nil
         if self:GetCurrentClass() == "SHAMAN" then
@@ -564,6 +568,7 @@ FBR:RegisterEvent("PLAYER_DEAD")
 FBR:RegisterEvent("PLAYER_ALIVE")
 FBR:RegisterEvent("PLAYER_TOTEM_UPDATE")
 FBR:RegisterEvent("WEAPON_ENCHANT_CHANGED")
+for _,event in ipairs({"SKILL_LINES_CHANGED","MINIMAP_UPDATE_TRACKING"}) do pcall(FBR.RegisterEvent,FBR,event) end
 FBR:SetScript("OnEvent", function(self, event, unit)
     if event == "PLAYER_LOGIN" then
         self:InitializeDatabase()
@@ -573,6 +578,10 @@ FBR:SetScript("OnEvent", function(self, event, unit)
         self.initialized = true
         self:RefreshAlerts()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_DEAD" or event == "PLAYER_ALIVE" or event == "PLAYER_TOTEM_UPDATE" or event == "WEAPON_ENCHANT_CHANGED" then
+        if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_DEAD" then
+            if self.Sleep then self.Sleep:StopProgress() end
+            if event=="PLAYER_ENTERING_WORLD" then self.bedInventoryReady=nil end
+        end
         if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_REGEN_DISABLED" then self.bedStock=nil end
         self.Food.observation=nil
         if event=="PLAYER_REGEN_DISABLED" then self.Food:CancelProgress() end
@@ -580,6 +589,8 @@ FBR:SetScript("OnEvent", function(self, event, unit)
         self:RefreshAlerts()
     elseif event == "UNIT_AURA" and unit == "player" then
         self.Food.observation=nil
+        self:RefreshAlerts()
+    elseif event=="SKILL_LINES_CHANGED" or event=="MINIMAP_UPDATE_TRACKING" then
         self:RefreshAlerts()
     elseif event == "SPELL_DATA_LOAD_RESULT" or event=="SPELLS_CHANGED" then
         if event=="SPELL_DATA_LOAD_RESULT" and not self:RelevantSpellData(unit) then return end

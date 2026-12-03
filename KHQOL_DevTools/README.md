@@ -162,3 +162,10 @@ KHQOL **1.11.8.14 Full**과 함께 쓰는 수집 준비판입니다. Usage **sch
 이름·서버·GUID·계정/테스터 식별자·채팅·노트·좌표·설정값 원본·프로필명·오류 원문은 통계/진단에 넣지 않습니다. 임시 비교 값은 원래 소유 코드의 메모리에서 조작 종료 때 폐기합니다. 원본 이벤트 누적·업로드·애드온 통신은 없습니다.
 
 [계측 목록](INSTRUMENTATION.md), [스키마](SCHEMA.md), [BRIDGE 계약](BRIDGE_PROPOSALS.md), [검증 체크리스트](VERIFICATION_USAGE.md), [14일 관찰](OBSERVATION_14_DAYS.md), [변경 보고](CHANGE_REPORT.md)를 함께 보세요. `example-usage.json`은 가상 데이터입니다. `VALIDATION.md`와 `POSITION_DIAGNOSTICS.md`는 보존한 이전 도구 문서이며 이번 게임 검증 결과를 뜻하지 않습니다.
+
+
+## Performance (0.4.1)
+
+`/khqoldev perf` → Start 120s → 가방 정리/요리 재현 → Stop & Copy. 창을 닫아도 측정하며 120초 뒤 또는 세계 이동 시 중지합니다. `/khqoldev perf start`, `stop`, `report`, `clear`도 지원합니다. 기본 OFF이며 로그는 /reload·로그아웃 전 복사해야 합니다.
+
+100ms 이상 프레임 간격과 최근 이벤트 이름, 지원되는 경우 애드온별 >50/>100/>500ms 틱 증가를 기록합니다. 네이티브 API/enum을 읽을 수 없으면 프레임·이벤트만 기록합니다. PeakTime은 앱 시작 이후 최대이고 인접 순위/동시 이벤트는 원인 확정이 아닙니다. 진단 도구 자체도 부하를 추가하므로 진단 OFF 비교를 함께 진행하세요. 캐릭터·대상·아이템 이름/채팅/이벤트 인자는 새로 저장하지 않습니다. 실제 서버·GPU·OS 원인은 이 도구만으로 식별할 수 없습니다.

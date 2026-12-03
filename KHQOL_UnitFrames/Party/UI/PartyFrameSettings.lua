@@ -129,6 +129,8 @@ function M:BuildCommonSettings(content,y)
   b:Description("선택한 역할별 프레임 프로필의 파티·공격대에 공통 적용합니다.",true)
   b:Checkbox("솔로에서도 표시",function() return M:GetDB().showSolo end,function(v) set("showSolo",v) end)
   b:Slider("글자 크기",10,24,1,function() return M:GetDB().fontSize end,function(v) set("fontSize",v) end,integer)
+  local range=b:Checkbox("사거리 밖 흐리게 표시",function() return M:GetDB().fadeOutOfRange end,function(v) set("fadeOutOfRange",v) end)
+  UI:AttachTooltip(range,"사거리 밖 흐리게 표시","게임의 우호 그룹 유닛 UnitInRange 판정이 공개되고 확인된 경우에만 50%로 흐립니다. 특정 주문의 치유 가능 거리나 고정 미터값이 아닙니다. 비밀값·판정 불가·오프라인·사망 시 추가 흐림을 해제합니다.")
   b:Section("체력·자원 바")
   local function shared() return K:GetClassHealthSettings() end
   b:Checkbox("직업 색상 적용",function() return shared().enabled end,function(v) shared().enabled=v;K:RefreshClassHealthColors() end)

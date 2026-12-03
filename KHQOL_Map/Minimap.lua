@@ -6,6 +6,51 @@ local function SetMailLayoutSize(frame,width,height) frame.fixedWidth,frame.fixe
 local conflicts = { "KHminimap", "BasicMinimap", "EllesmereUI", "EllesmereUIMinimap", "EllesmereUI_Minimap", "EUI_Minimap",
     "Mappy", "MappyContinued", "SexyMap", "Chinchilla", "ElvUI", "Tukui", "ForeverUI" }
 
+function M:InitializeQuestRing()
+    if self.questRing or not A:Accessible(Minimap,true) or type(Minimap.SetQuestBlobRingAlpha)~="function" then return end
+    -- The Forever API has a setter, but no public getter. Observe public writes
+    -- from now on; 1 is a visible fallback, not a measured previous alpha.
+    local state={frame=Minimap,restoreAlpha=1,writing=0}
+    local ok=pcall(hooksecurefunc,Minimap,"SetQuestBlobRingAlpha",function(_,alpha)
+        if not A:Number(alpha) or alpha<0 or alpha>1 then
+            state.current=nil;state.owned=false;state.unknown=true;return
+        end
+        state.current=alpha
+        if state.writing>0 then return end
+        state.restoreAlpha=alpha;state.observed=true;state.unknown=nil;state.owned=false
+        if M.active and A.db.shape=="SQUARE" then A:Request() end
+    end)
+    if ok then self.questRing=state end
+end
+
+function M:WriteQuestRing(alpha)
+    local state=self.questRing
+    if not state or not A:Accessible(state.frame,true) or type(state.frame.SetQuestBlobRingAlpha)~="function"
+        or InCombatLockdown() then return false end
+    state.writing=state.writing+1
+    local ok=pcall(state.frame.SetQuestBlobRingAlpha,state.frame,alpha)
+    state.writing=state.writing-1
+    return ok and state.current==alpha
+end
+
+function M:RestoreQuestRing()
+    local state=self.questRing
+    if not state or not state.owned then return true end
+    if state.current~=0 or state.unknown then state.owned=false;return true end
+    if not self:WriteQuestRing(state.restoreAlpha) then return false end
+    state.owned=false;return true
+end
+
+function M:ApplyQuestRing(square)
+    self:InitializeQuestRing()
+    local state=self.questRing
+    if not state then return end -- Missing API never disables unrelated map styling.
+    if not square then self:RestoreQuestRing();return end
+    if state.unknown then return end
+    if state.owned and state.current==0 then return end
+    state.owned=self:WriteQuestRing(0) and true or false
+end
+
 function M:Bounds()
     local w, h = UIParent:GetWidth(), UIParent:GetHeight()
     if not A:Number(w) or not A:Number(h) or w <= 0 or h <= 0 then return end
@@ -19,6 +64,7 @@ function M:Initialize()
         MinimapCluster.Tracking and MinimapCluster.IndicatorFrame and Minimap and
         type(MinimapCluster.UpdateMinimapConfig) == "function" and type(Minimap.SetMaskTexture) == "function"
     if not self.supported then return end
+    self:InitializeQuestRing()
     self.container = MinimapCluster.MinimapContainer
     -- Blizzard uses the native cluster bounds to size the right action bars.
     -- Move the visible map through our own anchor, keeping those bounds native.
@@ -43,6 +89,10 @@ function M:Initialize()
             self.journal:Rebase(Minimap, "mask")
             self.journal:Rebase(self.container, "size")
             if MinimapBackdrop then self.journal:Rebase(MinimapBackdrop, "size") end
+            if A:Accessible(MinimapCompassTexture,true) then self.journal:Rebase(MinimapCompassTexture,"shown") end
+            -- Native config always chooses Show/Hide for the underlay. Rebase
+            -- even when native Hide equals our own hidden state.
+            if A:Accessible(MinimapCompassTextureUnderlay,true) then self.journal:Rebase(MinimapCompassTextureUnderlay,"shown",true) end
         end
         if self.active then A:Request() end
     end)
@@ -372,11 +422,12 @@ function M:Release()
     if self.trackingArt then self.trackingArt:Hide() end
     if self.zoneHover then self.zoneHover:Hide(); self.zoneLabel:Hide(); self.zoneHovered=false end
     for _, handle in pairs(self.elementHandles or {}) do handle:Hide() end
+    local ringRestored=self:RestoreQuestRing()
     if self.journal and not self.journal:Restore() then return false end
     self.journal = nil
     if self.provider and GetMinimapShape == self.provider then _G.GetMinimapShape = self.oldProvider end
     self.provider = nil
-    return true
+    return ringRestored
 end
 
 function M:Apply()
@@ -467,8 +518,14 @@ function M:Apply()
     local asset = A.db.shape == "SQUARE" and "Interface\\Buttons\\WHITE8X8" or "ui-hud-minimap-frame-generic-mask"
     if not j:Write(Minimap, "mask", function() return A:Pack(self.mask) end,
         function(f, v) f:SetMaskTexture(v) end, asset) then ok = false end
+    self:ApplyQuestRing(A.db.shape=="SQUARE")
     Set(MinimapCompassTexture, "alpha", 0)
     Set(MinimapCompassTextureUnderlay, "alpha", 0)
+    -- These verified native decorative textures can have their alpha changed
+    -- by native styling. Hide their regions too; never hide the backdrop's
+    -- interactive children or unrelated minimap overlays.
+    Set(MinimapCompassTexture, "shown", false)
+    Set(MinimapCompassTextureUnderlay, "shown", false)
     Set(Minimap.ZoomIn, "points", 1, "BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -3, 21)
     Set(Minimap.ZoomOut, "points", 1, "BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -3, 3)
     Set(Minimap.ZoomHitArea, "points", 1, "BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", 0, 0)
